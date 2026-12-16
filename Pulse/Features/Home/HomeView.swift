@@ -122,9 +122,7 @@ struct HomeView: View {
 
   private var toolbar: some View {
     HStack(alignment: .center, spacing: 6) {
-      if pages.page == .home {
-        homeDate
-      } else {
+      if pages.page != .home {
         Button {
           pages.showHome()
         } label: {
@@ -163,16 +161,6 @@ struct HomeView: View {
     .frame(minHeight: pages.page == .home ? 36 : 48)
     .padding(.horizontal, PulseDesignTokens.contentInset)
     .padding(.vertical, 4)
-  }
-
-  private var homeDate: some View {
-    TimelineView(.everyMinute) { timeline in
-      Text(timeline.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(PulseDesignTokens.muted)
-        .fixedSize(horizontal: true, vertical: false)
-    }
-    .fixedSize(horizontal: true, vertical: false)
   }
 
   private var quickCopyShortcut: some View {
