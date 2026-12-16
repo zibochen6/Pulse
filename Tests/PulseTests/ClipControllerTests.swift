@@ -156,10 +156,105 @@ final class ClipControllerTests: XCTestCase {
     XCTAssertTrue(reopened.isResultDone)
   }
 
+  func testAutoDetectionSeedsUnsetDefaultsPreservesExplicitChoicesAndSyncsEfforts() async throws {
+    let data = try Fixture()
+    defer { data.clean() }
+    let astra = CodexModelInfo(
+      id: "gpt-6.3-astra",
+      displayName: "GPT-6.3-Astra",
+      description: "Flagship",
+      isDefault: true,
+      defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [
+        CodexReasoningOption(effort: "low", description: "Fast"),
+        CodexReasoningOption(effort: "medium", description: "Balanced"),
+        CodexReasoningOption(effort: "max", description: "Maximum"),
+        CodexReasoningOption(effort: "persistent", description: "Keep working"),
+      ])
+    let luna = CodexModelInfo(
+      id: "gpt-6-luna",
+      displayName: "GPT-6-Luna",
+      description: "Compact",
+      isDefault: false,
+      defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [
+        CodexReasoningOption(effort: "low", description: "Fast"),
+        CodexReasoningOption(effort: "medium", description: "Balanced"),
+      ])
+    let catalog = CodexModelCatalog(
+      binaryPath: "/usr/local/bin/codex",
+      models: [astra, luna],
+      configuredModel: "gpt-6.3-astra",
+      configuredEffort: "max")
+
+    let clips = data.controller(modelCatalog: StubCatalogReader(result: .success(catalog)))
+    await clips.refreshCodexModelsIfNeeded()
+    XCTAssertEqual(clips.catalogState, .loaded(catalog))
+    XCTAssertEqual(clips.model, "gpt-6.3-astra")
+    XCTAssertEqual(clips.effort, "max")
+
+    clips.selectModel("gpt-6.3-astra")
+    clips.effort = "persistent"
+    XCTAssertEqual(clips.availableEfforts(for: "gpt-6.3-astra").map(\.effort).last, "persistent")
+
+    // Switching to a model without `persistent` snaps effort to its supported default.
+    clips.selectModel("gpt-6-luna")
+    XCTAssertEqual(clips.model, "gpt-6-luna")
+    XCTAssertEqual(clips.effort, "medium")
+
+    // Reopening preserves explicit saved preferences instead of overwriting with Codex defaults.
+    let reopened = data.controller(modelCatalog: StubCatalogReader(result: .success(catalog)))
+    await reopened.refreshCodexModelsIfNeeded()
+    XCTAssertEqual(reopened.model, "gpt-6-luna")
+    XCTAssertEqual(reopened.effort, "medium")
+  }
+
+  func testStartSupportsDetectedPersistentEffortAndUnavailableCatalogLeavesSavedModelIntact()
+    async throws
+  {
+    let data = try Fixture()
+    defer { data.clean() }
+    data.defaults.set("gpt-6.3-astra", forKey: "clipModel")
+    data.defaults.set("persistent", forKey: "clipEffort")
+    try Data([7]).write(to: data.downloads.appendingPathComponent("rec_101.mp4"))
+    try data.signal("begin")
+    try data.signal("finish")
+
+    let clips = data.controller(
+      modelCatalog: StubCatalogReader(result: .failure(CodexUsageError.binaryNotFound)))
+    await clips.refreshCodexModelsIfNeeded()
+    if case .unavailable(let message) = clips.catalogState {
+      XCTAssertFalse(message.isEmpty)
+    } else {
+      XCTFail("Expected unavailable state")
+    }
+    XCTAssertEqual(clips.model, "gpt-6.3-astra")
+    XCTAssertEqual(clips.effort, "persistent")
+
+    clips.start()
+    try await until { clips.snapshot.phase == .attention }
+    let invocations = try String(
+      contentsOf: data.root.appendingPathComponent("invoked"), encoding: .utf8)
+    XCTAssertTrue(invocations.contains("--model gpt-6.3-astra"))
+    XCTAssertTrue(invocations.contains(#"model_reasoning_effort="persistent""#))
+
+    let inactive = ClipController.production(defaults: data.defaults, live: false)
+    await inactive.refreshCodexModelsIfNeeded()
+    XCTAssertEqual(inactive.catalogState, .idle)
+  }
+
   private func until(_ predicate: @MainActor () -> Bool) async throws {
     let limit = Date.now.addingTimeInterval(10)
     while !predicate(), Date.now < limit { try await Task.sleep(for: .milliseconds(30)) }
     guard predicate() else { throw NSError(domain: "Timed out waiting for clip fixture", code: 1) }
+  }
+
+  private struct StubCatalogReader: CodexModelCatalogReading {
+    let result: Result<CodexModelCatalog, Error>
+
+    func readModelCatalog() async throws -> CodexModelCatalog {
+      try result.get()
+    }
   }
 
   @MainActor private final class Fixture {
@@ -181,11 +276,12 @@ final class ClipControllerTests: XCTestCase {
       try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fake.path)
     }
 
-    func controller() -> ClipController {
+    func controller(modelCatalog: (any CodexModelCatalogReading)? = nil) -> ClipController {
       let fake = root.appendingPathComponent("synthetic-codex").path
       return ClipController(
         defaults: defaults, support: support, downloads: downloads, live: true,
-        tools: { (URL(fileURLWithPath: "/usr/bin/python3"), fake) })
+        tools: { (URL(fileURLWithPath: "/usr/bin/python3"), fake) },
+        modelCatalog: modelCatalog)
     }
 
     func signal(_ name: String) throws { try Data().write(to: root.appendingPathComponent(name)) }

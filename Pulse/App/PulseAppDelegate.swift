@@ -175,6 +175,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         self?.updates.scheduleAutomaticInstallWhenIdle()
       }
       clips.restore()
+      Task { [weak self] in await self?.clips.refreshCodexModelsIfNeeded() }
     }
     configureStatusItem()
     configurePopover()

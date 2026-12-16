@@ -54,6 +54,7 @@
 		780A50D97F7C17764B8A85BB /* DeepSeekConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2379293C4F1BE631DDFEB05 /* DeepSeekConfiguration.swift */; };
 		78C6122344747E555A5DF17A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0AE5E25194558D68B33915D /* SettingsView.swift */; };
 		7B4314C0A8A2798C6CD7E030 /* AntigravityCLITransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFE4A7D79949F6A468C75AB /* AntigravityCLITransport.swift */; };
+		7C6FA62689593CB4D524C93F /* CodexModelCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D56700A985B754FC02292F4D /* CodexModelCatalog.swift */; };
 		7DA5A5C4CA1C06CF699C8B92 /* UpdateArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D4228C05D50510CB51BF48D /* UpdateArchive.swift */; };
 		7E0E2B77D6F861B25FE8CC4C /* FocusTimerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F20723DA614DC71D74482F3 /* FocusTimerControllerTests.swift */; };
 		7E34A08890FA1C69D98C08BA /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = CCBB61532DD26923ED79657C /* Localizable.strings */; };
@@ -220,6 +221,7 @@
 		D0AE5E25194558D68B33915D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D2CD8E93A6615AAF44B8FE5C /* NativeTagDragSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTagDragSource.swift; sourceTree = "<group>"; };
 		D3D6D74D06E7A1FA2711BE28 /* CodexProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProvider.swift; sourceTree = "<group>"; };
+		D56700A985B754FC02292F4D /* CodexModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexModelCatalog.swift; sourceTree = "<group>"; };
 		D8C0A936185B31D0C8776ED5 /* UpdateInstallScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallScriptTests.swift; sourceTree = "<group>"; };
 		D901E427033AC23A76278F78 /* DeepSeekRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekRenderingTests.swift; sourceTree = "<group>"; };
 		DBF51429D3A090E60FA1A9DE /* AppConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfigTests.swift; sourceTree = "<group>"; };
@@ -504,6 +506,7 @@
 				DCFE4A7D79949F6A468C75AB /* AntigravityCLITransport.swift */,
 				8640378DE0FFF05DEF0B1830 /* AntigravityProvider.swift */,
 				C278C9EFD158EEE6E7C50B92 /* CodexAppServerTransport.swift */,
+				D56700A985B754FC02292F4D /* CodexModelCatalog.swift */,
 				D3D6D74D06E7A1FA2711BE28 /* CodexProvider.swift */,
 				68A18956B27ACC01716A4841 /* DeepSeekProvider.swift */,
 				84E9A7F3F6DE36F13930B307 /* VIPProvider.swift */,
@@ -651,6 +654,7 @@
 				F7B28A05555D8EF2335ADD38 /* ClipNotifications.swift in Sources */,
 				474F5FF4D4AC4B2C45B0F62F /* ClipViews.swift in Sources */,
 				4A3779C2CB4D487729AB784A /* CodexAppServerTransport.swift in Sources */,
+				7C6FA62689593CB4D524C93F /* CodexModelCatalog.swift in Sources */,
 				715C7B88CFE0C9B3DDB927B9 /* CodexProvider.swift in Sources */,
 				DB042EEBE631A96D5A209658 /* CodexProviderIcon.swift in Sources */,
 				780A50D97F7C17764B8A85BB /* DeepSeekConfiguration.swift in Sources */,

@@ -102,6 +102,79 @@ final class CodexUsageTests: XCTestCase {
         "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
   }
 
+  func testNvmNodeBinariesAreDiscoveredNewestVersionFirst() throws {
+    let home = FileManager.default.temporaryDirectory
+      .appendingPathComponent("PulseNvmTest.\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    for version in ["v18.19.0", "v24.18.0", "v22.2.0"] {
+      try FileManager.default.createDirectory(
+        at: home.appendingPathComponent(".nvm/versions/node/\(version)/bin"),
+        withIntermediateDirectories: true)
+    }
+    let paths = CodexBinaryLocator.candidates(environment: [:], home: home.path)
+    let first = try XCTUnwrap(
+      paths.firstIndex(of: "\(home.path)/.nvm/versions/node/v24.18.0/bin/codex"))
+    let second = try XCTUnwrap(
+      paths.firstIndex(of: "\(home.path)/.nvm/versions/node/v22.2.0/bin/codex"))
+    let third = try XCTUnwrap(
+      paths.firstIndex(of: "\(home.path)/.nvm/versions/node/v18.19.0/bin/codex"))
+    XCTAssertLessThan(first, second)
+    XCTAssertLessThan(second, third)
+  }
+
+  func testModelCatalogDecoderParsesModelsPaginationAndConfigDefaults() throws {
+    let page1 = Data(
+      #"""
+      {
+        "id": 2,
+        "result": {
+          "data": [
+            {
+              "id": "gpt-6.3-astra",
+              "model": "gpt-6.3-astra",
+              "displayName": "GPT-6.3-Astra",
+              "description": "Most capable model.",
+              "hidden": false,
+              "isDefault": true,
+              "defaultReasoningEffort": "medium",
+              "supportedReasoningEfforts": [
+                {"reasoningEffort": "low", "description": "Fast"},
+                {"reasoningEffort": "persistent", "description": "Long running"}
+              ]
+            },
+            {
+              "id": "hidden-model",
+              "hidden": true,
+              "supportedReasoningEfforts": []
+            }
+          ],
+          "nextCursor": "page-2"
+        }
+      }
+      """#.utf8)
+    let decoded = try CodexModelCatalogDecoder.decodeModelListPage(page1)
+    XCTAssertEqual(decoded.nextCursor, "page-2")
+    XCTAssertEqual(decoded.models.count, 1)
+    XCTAssertEqual(decoded.models[0].id, "gpt-6.3-astra")
+    XCTAssertEqual(decoded.models[0].displayName, "GPT-6.3-Astra")
+    XCTAssertTrue(decoded.models[0].isDefault)
+    XCTAssertEqual(decoded.models[0].defaultReasoningEffort, "medium")
+    XCTAssertEqual(
+      decoded.models[0].supportedReasoningEfforts.map(\.effort), ["low", "persistent"])
+
+    let config = Data(
+      #"{"id":3,"result":{"config":{"model":"gpt-6.3-astra","model_reasoning_effort":"max"}}}"#
+        .utf8)
+    let defaults = CodexModelCatalogDecoder.decodeConfiguredDefaults(config)
+    XCTAssertEqual(defaults.model, "gpt-6.3-astra")
+    XCTAssertEqual(defaults.effort, "max")
+
+    let errorConfig = Data(#"{"id":3,"error":{"code":-32601,"message":"unsupported"}}"#.utf8)
+    let fallbackDefaults = CodexModelCatalogDecoder.decodeConfiguredDefaults(errorConfig)
+    XCTAssertNil(fallbackDefaults.model)
+    XCTAssertNil(fallbackDefaults.effort)
+  }
+
   func testProviderMapsTransportAndDecoderErrors() async throws {
     let good = Data(
       #"{"result":{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300}}}}"#.utf8)

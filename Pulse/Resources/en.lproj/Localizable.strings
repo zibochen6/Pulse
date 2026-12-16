@@ -417,3 +417,26 @@
 "Couldn't copy the text." = "Couldn't copy the text.";
 
 "Clip recording shortcut" = "Clip";
+"Edit recording · Downloads" = "Edit recording · Latest clip in Downloads";
+"Focus %@ · Click to cancel" = "Focus %@ · Click to cancel";
+"Local Codex" = "Local Codex";
+"Waiting to detect local Codex CLI." = "Waiting to detect local Codex CLI.";
+"Detecting available models and reasoning efforts…" = "Detecting available models and reasoning efforts…";
+"1 model" = "1 model";
+"%lld models" = "%lld models";
+"Local Codex unavailable" = "Local Codex unavailable";
+"Redetect Codex models" = "Redetect Codex models";
+"Custom model ID…" = "Custom model ID…";
+"%@ (Custom)" = "%@ (Custom)";
+"%@ (Default)" = "%@ (Default)";
+"Codex did not report any available models." = "Codex did not report any available models.";
+"Codex closed before returning available models." = "Codex closed before returning available models.";
+"Codex rejected the model list request. Check that you are signed in." = "Codex rejected the model list request. Check that you are signed in.";
+"Codex returned model data Pulse could not read." = "Codex returned model data Pulse could not read.";
+"clip.effort.low" = "Low (low)";
+"clip.effort.medium" = "Medium (medium)";
+"clip.effort.high" = "High (high)";
+"clip.effort.xhigh" = "Extra High (xhigh)";
+"clip.effort.max" = "Max (max)";
+"clip.effort.ultra" = "Ultra (ultra)";
+"clip.effort.persistent" = "Persistent (persistent)";

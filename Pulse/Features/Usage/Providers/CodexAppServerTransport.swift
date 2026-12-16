@@ -1,13 +1,13 @@
 import Darwin
 import Foundation
 
-struct CodexAppServerTransport: CodexAppServerReading {
+struct CodexAppServerTransport: CodexAppServerReading, CodexModelCatalogReading {
   func readRateLimits() async throws -> Data {
     // Process and pipe reads are blocking; keep them off the AppKit main actor.
     try await withCheckedThrowingContinuation { continuation in
       DispatchQueue.global(qos: .utility).async {
         do {
-          continuation.resume(returning: try Self.run())
+          continuation.resume(returning: try Self.runRateLimits())
         } catch {
           continuation.resume(throwing: error)
         }
@@ -15,11 +15,82 @@ struct CodexAppServerTransport: CodexAppServerReading {
     }
   }
 
-  private static func run() throws -> Data {
+  func readModelCatalog() async throws -> CodexModelCatalog {
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global(qos: .utility).async {
+        do {
+          continuation.resume(returning: try Self.runModelCatalog())
+        } catch {
+          continuation.resume(throwing: error)
+        }
+      }
+    }
+  }
+
+  private static func runRateLimits() throws -> Data {
+    try withAppServerSession { _, input, reader, deadline in
+      try write(#"{"method":"account/rateLimits/read","id":2}"#, to: input)
+      return try reader.responseData(id: 2, deadline: deadline)
+    }
+  }
+
+  private static func runModelCatalog() throws -> CodexModelCatalog {
+    try withAppServerSession { binary, input, reader, deadline in
+      var nextID = 2
+      var cursor: String?
+      var allModels: [CodexModelInfo] = []
+      var seenIDs = Set<String>()
+
+      // Bound pagination so a malformed cursor loop cannot spin forever.
+      for _ in 0..<20 {
+        let requestID = nextID
+        nextID += 1
+        var params: [String: Any] = ["includeHidden": false, "limit": 100]
+        if let cursor { params["cursor"] = cursor }
+        try writeJSON(
+          ["method": "model/list", "id": requestID, "params": params],
+          to: input)
+        let data = try reader.responseData(id: requestID, deadline: deadline)
+        let page = try CodexModelCatalogDecoder.decodeModelListPage(data)
+        for model in page.models where seenIDs.insert(model.id).inserted {
+          allModels.append(model)
+        }
+        guard let nextCursor = page.nextCursor else { break }
+        cursor = nextCursor
+      }
+
+      guard !allModels.isEmpty else { throw CodexModelCatalogError.noModels }
+
+      var configuredModel: String?
+      var configuredEffort: String?
+      let configRequestID = nextID
+      if (try? writeJSON(
+        ["method": "config/read", "id": configRequestID, "params": [String: Any]()],
+        to: input)) != nil,
+        let configData = try? reader.responseData(id: configRequestID, deadline: deadline)
+      {
+        let defaults = CodexModelCatalogDecoder.decodeConfiguredDefaults(configData)
+        configuredModel = defaults.model
+        configuredEffort = defaults.effort
+      }
+
+      return CodexModelCatalog(
+        binaryPath: binary,
+        models: allModels,
+        configuredModel: configuredModel,
+        configuredEffort: configuredEffort)
+    }
+  }
+
+  private static func withAppServerSession<T>(
+    body: (_ binary: String, _ input: Pipe, _ reader: inout JSONLineReader, _ deadline: UInt64)
+      throws -> T
+  ) throws -> T {
     let binary = try CodexBinaryLocator.resolveForLaunch()
     let process = Process()
     process.executableURL = URL(fileURLWithPath: binary)
     process.arguments = ["app-server", "--listen", "stdio://"]
+    process.environment = launchEnvironment(for: binary)
     let input = Pipe()
     let output = Pipe()
     process.standardInput = input
@@ -49,8 +120,33 @@ struct CodexAppServerTransport: CodexAppServerReading {
     guard handshake["result"] != nil else { throw CodexUsageError.invalidResponse }
 
     try write(#"{"method":"initialized"}"#, to: input)
-    try write(#"{"method":"account/rateLimits/read","id":2}"#, to: input)
-    return try reader.responseData(id: 2, deadline: deadline)
+    return try body(binary, input, &reader, deadline)
+  }
+
+  private static func launchEnvironment(for binary: String) -> [String: String] {
+    var environment = ProcessInfo.processInfo.environment
+    let binaryDirectory = (binary as NSString).deletingLastPathComponent
+    let home = NSHomeDirectory()
+    let extraDirectories = [
+      binaryDirectory,
+      "\(home)/.local/bin",
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+    ].filter { !$0.isEmpty }
+    let existing = (environment["PATH"] ?? "/usr/bin:/bin")
+      .split(separator: ":")
+      .map(String.init)
+    var seen = Set<String>()
+    let merged = (extraDirectories + existing).filter { seen.insert($0).inserted }
+    environment["PATH"] = merged.joined(separator: ":")
+    return environment
+  }
+
+  private static func writeJSON(_ object: [String: Any], to pipe: Pipe) throws {
+    guard let data = try? JSONSerialization.data(withJSONObject: object),
+      let line = String(data: data, encoding: .utf8)
+    else { throw CodexUsageError.invalidResponse }
+    try write(line, to: pipe)
   }
 
   private static func write(_ line: String, to pipe: Pipe) throws {
@@ -84,11 +180,13 @@ enum CodexBinaryLocator {
     home: String = NSHomeDirectory(),
     fileManager: FileManager = .default
   ) -> String? {
-    candidates(environment: environment, home: home)
+    candidates(environment: environment, home: home, fileManager: fileManager)
       .first(where: { fileManager.isExecutableFile(atPath: $0) })
   }
 
-  static func candidates(environment: [String: String], home: String) -> [String] {
+  static func candidates(
+    environment: [String: String], home: String, fileManager: FileManager = .default
+  ) -> [String] {
     if let override = environment["CODEX_BIN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
       !override.isEmpty
     {
@@ -109,11 +207,29 @@ enum CodexBinaryLocator {
       paths.append("\(root)/Contents/Resources/codex")
     }
     paths += ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", "\(home)/.local/bin/codex"]
+    paths += nvmCandidates(home: home, fileManager: fileManager)
     for directory in (environment["PATH"] ?? "").split(separator: ":") {
       paths.append("\(directory)/codex")
     }
     var seen = Set<String>()
     return paths.map { ($0 as NSString).standardizingPath }.filter { seen.insert($0).inserted }
+  }
+
+  private static func nvmCandidates(home: String, fileManager: FileManager) -> [String] {
+    let root = "\(home)/.nvm/versions/node"
+    guard let entries = try? fileManager.contentsOfDirectory(atPath: root) else { return [] }
+    let parsed = entries.compactMap { entry -> (parts: [Int], path: String)? in
+      guard entry.hasPrefix("v") else { return nil }
+      let parts = entry.dropFirst()
+        .split(whereSeparator: { !$0.isNumber })
+        .compactMap { Int($0) }
+      guard !parts.isEmpty else { return nil }
+      return (parts, "\(root)/\(entry)/bin/codex")
+    }
+    return parsed.sorted { lhs, rhs in
+      for (a, b) in zip(lhs.parts, rhs.parts) where a != b { return a > b }
+      return lhs.parts.count > rhs.parts.count
+    }.map(\.path)
   }
 
   private static func packageEntrypoint(at path: String) -> String? {

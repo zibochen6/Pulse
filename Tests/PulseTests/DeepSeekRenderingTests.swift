@@ -173,12 +173,12 @@ final class DeepSeekRenderingTests: XCTestCase {
         XCTAssertLessThanOrEqual(clip.maxX, focusTimer.minX)
         XCTAssertLessThanOrEqual(focusTimer.maxX, copy.minX)
         XCTAssertLessThanOrEqual(copy.maxX, settings.minX)
-        for frame in [clip, copy] {
-          XCTAssertEqual(frame.width, focusTimer.width, accuracy: 1)
-          XCTAssertEqual(frame.height, focusTimer.height, accuracy: 0.5)
-          XCTAssertEqual(frame.midY, focusTimer.midY, accuracy: 0.5)
+        for frame in [clip, focusTimer, copy] {
+          XCTAssertEqual(frame.width, settings.width, accuracy: 1)
+          XCTAssertEqual(frame.height, settings.height, accuracy: 0.5)
+          XCTAssertEqual(frame.midY, settings.midY, accuracy: 0.5)
+          XCTAssertLessThanOrEqual(frame.width, 32)
         }
-        XCTAssertEqual(focusTimer.midY, settings.midY, accuracy: 0.5)
         // Quota cards stay below the toolbar even when their amounts are long.
         XCTAssertGreaterThan(
           codex.minY, settings.maxY, "The quota strip sits below the toolbar")
@@ -413,6 +413,85 @@ final class DeepSeekRenderingTests: XCTestCase {
     }
   }
 
+  func testClipSettingsRendersDetectedAndUnavailableStatesInBothAppearances() async throws {
+    let suite = "PulseClipSettingsRender.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let directory = URL(fileURLWithPath: "/tmp/PulseDeepSeekRender", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let config = AppConfig(defaults: defaults, loginItemService: RenderLoginItems())
+    let usage = UsageController(provider: InactiveSettingsProvider())
+    let localTasks = LocalTaskController(
+      store: LocalTaskStore(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")))
+    let catalog = CodexModelCatalog(
+      binaryPath: "/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex",
+      models: [
+        CodexModelInfo(
+          id: "gpt-6.3-astra",
+          displayName: "GPT-6.3-Astra",
+          description: "Our most capable and intuitive model.",
+          isDefault: true,
+          defaultReasoningEffort: "medium",
+          supportedReasoningEfforts: [
+            CodexReasoningOption(effort: "low", description: "Fast responses"),
+            CodexReasoningOption(effort: "max", description: "Maximum reasoning depth"),
+            CodexReasoningOption(effort: "persistent", description: "Keep working"),
+          ])
+      ],
+      configuredModel: "gpt-6.3-astra",
+      configuredEffort: "max")
+    let detected = ClipController(
+      defaults: defaults,
+      support: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite)-support"),
+      downloads: FileManager.default.temporaryDirectory,
+      live: true,
+      modelCatalog: RenderCatalogReader(result: .success(catalog)))
+    await detected.refreshCodexModelsIfNeeded()
+    let unavailableDefaultsSuite = "PulseClipSettingsUnavailable.\(UUID())"
+    let unavailableDefaults = try XCTUnwrap(UserDefaults(suiteName: unavailableDefaultsSuite))
+    defer { unavailableDefaults.removePersistentDomain(forName: unavailableDefaultsSuite) }
+    let failingClips = ClipController(
+      defaults: unavailableDefaults,
+      support: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite)-fail"),
+      downloads: FileManager.default.temporaryDirectory,
+      live: true,
+      modelCatalog: RenderCatalogReader(result: .failure(CodexUsageError.binaryNotFound)))
+    await failingClips.refreshCodexModelsIfNeeded()
+
+    for (stateName, clips) in [("detected", detected), ("unavailable", failingClips)] {
+      for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        let view = SettingsView(
+          config: config,
+          deepSeekConfiguration: DeepSeekConfiguration(secretStore: RenderSecrets()),
+          vipConfiguration: VIPConfiguration(secretStore: RenderSecrets()),
+          localTasks: localTasks,
+          updates: makeInactiveUpdateController(defaults: defaults),
+          destination: .clips,
+          onDeepSeekCredentialsChanged: {},
+          onVIPCredentialsChanged: {},
+          onQuit: {},
+          usage: usage,
+          vipUsage: usage,
+          deepSeekUsage: usage,
+          clips: clips)
+        let host = NSHostingView(rootView: view)
+        host.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+        host.frame = NSRect(origin: .zero, size: SettingsWindowController.contentSize)
+        host.layoutSubtreeIfNeeded()
+        // Allow ClipSettingsView's .task auto-detection retry to settle if triggered.
+        try await Task.sleep(for: .milliseconds(40))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
+        try save(
+          bitmap,
+          to: directory.appendingPathComponent("\(appearance.rawValue)-clip-settings-\(stateName).png"))
+      }
+    }
+  }
+
   private func home(
     defaults: UserDefaults, localTasks: LocalTaskController, usage: UsageController,
     vipUsage: UsageController, deepSeekUsage: UsageController, pages: PopoverPageController,
@@ -503,6 +582,11 @@ private struct HeaderFrameCaptureView: NSViewRepresentable {
 private struct RenderSnapshotProvider: UsageProviding {
   let snapshot: UsageSnapshot
   func fetch() async throws -> UsageSnapshot { snapshot }
+}
+
+private struct RenderCatalogReader: CodexModelCatalogReading {
+  let result: Result<CodexModelCatalog, Error>
+  func readModelCatalog() async throws -> CodexModelCatalog { try result.get() }
 }
 
 private struct RenderErrorProvider: UsageProviding {

@@ -137,8 +137,8 @@ struct HomeView: View {
           .font(.system(size: PulseDesignTokens.toolbarTitle, weight: .bold))
           .pulseContentFeedback(pageTitle)
           .accessibilityAddTraits(.isHeader)
-        Spacer(minLength: 0)
       }
+      Spacer(minLength: 0)
       if pages.page == .home {
         if let clips {
           ClipHomeButton(
@@ -151,8 +151,8 @@ struct HomeView: View {
       Button {
         onOpenSettings(nil, nil)
       } label: {
-        Image(systemName: "gearshape").font(.system(size: 15, weight: .medium))
-          .frame(width: 32, height: 32)
+        Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
+          .frame(width: 28, height: 28)
       }
       .buttonStyle(PulseIconButtonStyle(circular: true)).help("Settings")
       .accessibilityLabel("Open Settings").accessibilityIdentifier("openSettingsButton")
@@ -177,14 +177,11 @@ struct HomeView: View {
 
   private var quickCopyShortcut: some View {
     Button { pages.showQuickCopy() } label: {
-      HStack(spacing: 5) {
-        Image(systemName: "doc.on.doc")
-          .frame(width: 14)
-          .accessibilityHidden(true)
-        Text("Copy")
-      }
+      Image(systemName: "doc.on.doc")
+        .font(.system(size: 13.5, weight: .medium))
+        .frame(width: 28, height: 28)
     }
-    .buttonStyle(PulseActionButtonStyle(emphasis: .toolbar()))
+    .buttonStyle(PulseIconButtonStyle(circular: true))
     .help("Quick Copy")
     .accessibilityLabel("Quick Copy")
     .accessibilityIdentifier("openQuickCopyButton")
@@ -266,52 +263,46 @@ private struct HomeFocusButton: View {
   @ObservedObject var timer: FocusTimerController
 
   var body: some View {
-    let idleTitle = PulseLocalization.string("Focus")
     let startTitle = PulseLocalization.string("Focus 30 min")
+    if timer.isRunning {
+      TimelineView(.periodic(from: .now, by: 1)) { _ in
+        let seconds = timer.remainingSeconds
+        let countdown = String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        button(
+          helpText: PulseLocalization.format("Focus %@ · Click to cancel", countdown),
+          accessibilityText: PulseLocalization.format("%@ · Cancel", countdown))
+      }
+    } else {
+      let label = timer.justCompleted ? PulseLocalization.string("Focus complete") : startTitle
+      button(helpText: label, accessibilityText: label)
+    }
+  }
+
+  private func button(helpText: String, accessibilityText: String) -> some View {
     let indicator: (symbol: String, color: Color) =
       if timer.isRunning {
         ("stop.circle.fill", PulseDesignTokens.accent)
       } else if timer.justCompleted {
         ("checkmark", PulseDesignTokens.success)
       } else {
-        ("timer", .secondary)
+        ("timer", PulseDesignTokens.ink)
       }
-    Button {
+    return Button {
       if timer.isRunning {
         timer.cancel()
       } else {
         timer.start()
       }
     } label: {
-      HStack(spacing: 5) {
-        Image(systemName: indicator.symbol)
-          .frame(width: 14)
-          .foregroundStyle(indicator.color)
-          .pulseContentFeedback(indicator.symbol)
-          .accessibilityHidden(true)
-        ZStack(alignment: .leading) {
-          // Keep the toolbar stable when the label becomes a countdown.
-          Text(idleTitle).hidden().accessibilityHidden(true)
-          Text("00:00").hidden().accessibilityHidden(true)
-          if timer.isRunning {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-              let seconds = timer.remainingSeconds
-              let countdown = String(format: "%02d:%02d", seconds / 60, seconds % 60)
-              Text(countdown)
-                .accessibilityLabel(PulseLocalization.format("%@ · Cancel", countdown))
-            }
-          } else {
-            Text(idleTitle)
-              .accessibilityLabel(
-                timer.justCompleted ? PulseLocalization.string("Focus complete") : startTitle)
-          }
-        }
-        .monospacedDigit()
-        .fixedSize(horizontal: true, vertical: false)
-      }
+      Image(systemName: indicator.symbol)
+        .font(.system(size: 13.5, weight: .medium))
+        .foregroundStyle(indicator.color)
+        .pulseContentFeedback(indicator.symbol)
+        .frame(width: 28, height: 28)
     }
-    .buttonStyle(PulseActionButtonStyle(emphasis: .toolbar(isActive: timer.isRunning)))
-    .help(timer.isRunning ? PulseLocalization.string("Cancel") : startTitle)
+    .buttonStyle(PulseIconButtonStyle(circular: true, isActive: timer.isRunning))
+    .help(helpText)
+    .accessibilityLabel(accessibilityText)
     .accessibilityIdentifier("focusTimerButton")
     .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
       ["focusTimerButton": $0]

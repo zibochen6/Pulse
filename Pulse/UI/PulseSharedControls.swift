@@ -135,14 +135,16 @@ struct PulseErrorBanner<Actions: View>: View {
 /// resolved correctly (same pattern as PulseActionButtonStyle.ActionBody).
 struct PulseIconButtonStyle: ButtonStyle {
   var circular = false
+  var isActive = false
 
   func makeBody(configuration: Configuration) -> some View {
-    IconButtonBody(configuration: configuration, circular: circular)
+    IconButtonBody(configuration: configuration, circular: circular, isActive: isActive)
   }
 
   private struct IconButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let circular: Bool
+    let isActive: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
     @FocusState private var focused: Bool
@@ -158,6 +160,11 @@ struct PulseIconButtonStyle: ButtonStyle {
             .fill(fill(configuration.isPressed, hovered: isHovered))
             .pulsePointerFeedback(isPressed: configuration.isPressed, isHovered: isHovered)
         }
+        .overlay {
+          RoundedRectangle(cornerRadius: radius)
+            .strokeBorder(
+              isActive ? PulseDesignTokens.accent.opacity(0.22) : .clear, lineWidth: 0.7)
+        }
         .opacity(isEnabled ? 1 : 0.45)
         .pulseFocusAffordance(focused, shape: .roundedRectangle(cornerRadius: radius))
         // Own the keyboard focus so hover/press fills can react to it, and
@@ -170,6 +177,10 @@ struct PulseIconButtonStyle: ButtonStyle {
 
     private func fill(_ pressed: Bool, hovered: Bool) -> Color {
       if isEnabled && pressed { return PulseDesignTokens.pressedFill }
+      if isActive {
+        return isEnabled && hovered
+          ? PulseDesignTokens.accent.opacity(0.18) : PulseDesignTokens.selectedFill
+      }
       if isEnabled && hovered {
         return circular ? PulseDesignTokens.pressedFill : PulseDesignTokens.hoverFill
       }

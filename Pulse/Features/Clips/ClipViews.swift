@@ -9,7 +9,7 @@ struct ClipHomeButton: View {
   var body: some View {
     let phase = clips.snapshot.phase
     let buttonPhase = phase.isActive ? phase : .idle
-    let caption = toolbarCaption(buttonPhase)
+    let helpText = hoverTitle(for: buttonPhase)
     Button {
       if clips.snapshot.phase.isActive {
         open()
@@ -19,19 +19,15 @@ struct ClipHomeButton: View {
         configure()
       }
     } label: {
-      HStack(spacing: 5) {
-        PulseBusyGlyph(isBusy: phase.isActive) {
-          Image(systemName: "scissors")
-        }
-        .frame(width: 14, height: 14)
-        .accessibilityHidden(true)
-        Text(caption)
-          .minimumScaleFactor(0.82)
-          .pulseContentFeedback(caption)
+      PulseBusyGlyph(isBusy: phase.isActive) {
+        Image(systemName: "scissors")
+          .font(.system(size: 13.5, weight: .medium))
       }
+      .foregroundStyle(phase.isActive ? PulseDesignTokens.accent : PulseDesignTokens.ink)
+      .frame(width: 28, height: 28)
     }
-    .buttonStyle(PulseActionButtonStyle(emphasis: .toolbar(isActive: phase.isActive)))
-    .help("Edit the latest recording in Downloads")
+    .buttonStyle(PulseIconButtonStyle(circular: true, isActive: phase.isActive))
+    .help(helpText)
     .accessibilityLabel(buttonPhase.title)
     .accessibilityIdentifier("editRecordingButton")
     .contextMenu { Button("Last editing task", action: open) }
@@ -40,12 +36,9 @@ struct ClipHomeButton: View {
     }
   }
 
-  private func toolbarCaption(_ phase: ClipPhase) -> String {
-    switch phase {
-    case .idle: PulseLocalization.string("Clip recording shortcut")
-    case .checking: PulseLocalization.string("Checking…")
-    default: phase.title
-    }
+  private func hoverTitle(for phase: ClipPhase) -> String {
+    guard phase == .idle else { return phase.title }
+    return PulseLocalization.string("Edit recording · Downloads")
   }
 }
 
@@ -188,18 +181,21 @@ struct ClipDetailView: View {
 }
 
 struct ClipSettingsView: View {
+  private static let customModelTag = "__pulse_custom_model__"
+
   @ObservedObject var clips: ClipController
   @State private var isChoosingWorkspace = false
+  @State private var usesCustomModelInput = false
 
   var body: some View {
+    let models = clips.availableModels
+    let efforts = clips.availableEfforts(for: clips.model)
+    let isDetecting = clips.catalogState == .detecting
     VStack(alignment: .leading, spacing: 16) {
-      LabeledContent("Model") {
-        TextField("Model ID", text: $clips.model)
-          .textFieldStyle(.roundedBorder).frame(maxWidth: 220)
-      }
-      Picker("Reasoning effort", selection: $clips.effort) {
-        ForEach(ClipController.efforts, id: \.self) { Text(verbatim: $0).tag($0) }
-      }
+      codexStatusRow(isDetecting: isDetecting)
+      Divider()
+      modelSection(models: models)
+      effortSection(options: efforts)
       Divider()
       HStack {
         Text("Editing workspace")
@@ -219,6 +215,174 @@ struct ClipSettingsView: View {
           .foregroundStyle(.secondary)
       }
     }
+    .task { await clips.refreshCodexModelsIfNeeded(retryIfUnavailable: true) }
+  }
+
+  private func codexStatusRow(isDetecting: Bool) -> some View {
+    HStack(alignment: .center, spacing: 10) {
+      CodexProviderIcon(size: 22)
+      VStack(alignment: .leading, spacing: 2) {
+        switch clips.catalogState {
+        case .idle:
+          Text("Local Codex")
+            .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+          Text("Waiting to detect local Codex CLI.")
+            .font(.system(size: PulseDesignTokens.caption))
+            .foregroundStyle(PulseDesignTokens.muted)
+        case .detecting:
+          HStack(spacing: 6) {
+            Text("Local Codex")
+              .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+            ProgressView().controlSize(.mini)
+          }
+          Text("Detecting available models and reasoning efforts…")
+            .font(.system(size: PulseDesignTokens.caption))
+            .foregroundStyle(PulseDesignTokens.muted)
+        case .loaded(let catalog):
+          HStack(spacing: 6) {
+            Text("Local Codex")
+              .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+            Text(modelCountLabel(catalog.models.count))
+              .font(.system(size: 11, weight: .medium))
+              .foregroundStyle(PulseDesignTokens.success)
+              .padding(.horizontal, 6)
+              .padding(.vertical, 2)
+              .background(PulseDesignTokens.success.opacity(0.12), in: Capsule())
+          }
+          Text(verbatim: (catalog.binaryPath as NSString).abbreviatingWithTildeInPath)
+            .font(.system(size: PulseDesignTokens.caption))
+            .foregroundStyle(PulseDesignTokens.muted)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(catalog.binaryPath)
+        case .unavailable(let message):
+          Text("Local Codex unavailable")
+            .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+            .foregroundStyle(PulseDesignTokens.warning)
+          Text(message)
+            .font(.system(size: PulseDesignTokens.caption))
+            .foregroundStyle(PulseDesignTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("codexDetectionStatus")
+      Spacer(minLength: 8)
+      Button {
+        Task { await clips.refreshCodexModels(force: true) }
+      } label: {
+        Image(systemName: "arrow.clockwise")
+          .font(.system(size: 12.5, weight: .medium))
+          .frame(width: 28, height: 28)
+      }
+      .buttonStyle(PulseIconButtonStyle())
+      .disabled(isDetecting)
+      .help("Redetect Codex models")
+      .accessibilityLabel("Redetect Codex models")
+      .accessibilityIdentifier("refreshCodexModelsButton")
+    }
+  }
+
+  @ViewBuilder
+  private func modelSection(models: [CodexModelInfo]) -> some View {
+    let trimmed = clips.model.trimmingCharacters(in: .whitespacesAndNewlines)
+    let matchedModel = models.first(where: { $0.id == trimmed })
+    let defaultID = preferredDefaultModelID(in: models)
+
+    VStack(alignment: .leading, spacing: 6) {
+      if !models.isEmpty {
+        Picker(
+          "Model",
+          selection: Binding(
+            get: { usesCustomModelInput ? Self.customModelTag : clips.model },
+            set: { selection in
+              if selection == Self.customModelTag {
+                usesCustomModelInput = true
+              } else {
+                usesCustomModelInput = false
+                clips.selectModel(selection)
+              }
+            }
+          )
+        ) {
+          ForEach(models) { item in
+            Text(verbatim: modelLabel(for: item, defaultID: defaultID)).tag(item.id)
+          }
+          if !usesCustomModelInput, !trimmed.isEmpty, matchedModel == nil {
+            Divider()
+            Text(PulseLocalization.format("%@ (Custom)", clips.model)).tag(clips.model)
+          }
+          Divider()
+          Text("Custom model ID…").tag(Self.customModelTag)
+        }
+        .accessibilityIdentifier("clipModelPicker")
+      }
+
+      if models.isEmpty || usesCustomModelInput {
+        LabeledContent(models.isEmpty ? "Model" : "Model ID") {
+          TextField("Model ID", text: $clips.model)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 240)
+            .accessibilityIdentifier("clipCustomModelField")
+        }
+      } else if let matchedModel {
+        let subtitle =
+          matchedModel.description.isEmpty
+          ? matchedModel.id
+          : "\(matchedModel.id) · \(matchedModel.description)"
+        Text(verbatim: subtitle)
+          .font(.system(size: PulseDesignTokens.caption))
+          .foregroundStyle(PulseDesignTokens.muted)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private func effortSection(options: [CodexReasoningOption]) -> some View {
+    let selectedOption = options.first(where: { $0.effort == clips.effort })
+    return VStack(alignment: .leading, spacing: 6) {
+      Picker("Reasoning effort", selection: $clips.effort) {
+        ForEach(options, id: \.effort) { option in
+          Text(verbatim: effortDisplayTitle(option.effort)).tag(option.effort)
+        }
+        if !clips.effort.isEmpty, selectedOption == nil {
+          Text(verbatim: clips.effort).tag(clips.effort)
+        }
+      }
+      .accessibilityIdentifier("clipEffortPicker")
+      if let description = selectedOption?.description, !description.isEmpty {
+        Text(verbatim: description)
+          .font(.system(size: PulseDesignTokens.caption))
+          .foregroundStyle(PulseDesignTokens.muted)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private func preferredDefaultModelID(in models: [CodexModelInfo]) -> String? {
+    if let configured = clips.detectedCatalog?.configuredModel,
+      models.contains(where: { $0.id == configured })
+    {
+      return configured
+    }
+    return models.first(where: \.isDefault)?.id ?? models.first?.id
+  }
+
+  private func modelLabel(for model: CodexModelInfo, defaultID: String?) -> String {
+    guard model.id == defaultID else { return model.displayName }
+    return PulseLocalization.format("%@ (Default)", model.displayName)
+  }
+
+  private func modelCountLabel(_ count: Int) -> String {
+    count == 1
+      ? PulseLocalization.string("1 model")
+      : PulseLocalization.format("%lld models", Int64(count))
+  }
+
+  private func effortDisplayTitle(_ effort: String) -> String {
+    let key = "clip.effort.\(effort)"
+    let localized = PulseLocalization.string(key)
+    return localized == key ? effort : localized
   }
 
   private func chooseWorkspace() {

@@ -87,17 +87,39 @@ enum RecordingSelection {
   }
 }
 
+enum CodexCatalogState: Equatable {
+  case idle
+  case detecting
+  case loaded(CodexModelCatalog)
+  case unavailable(String)
+}
+
 @MainActor
 final class ClipController: ObservableObject {
   static let defaultModel = "gpt-6.2-sol"
-  static let efforts = ["low", "medium", "high", "xhigh", "max", "ultra"]
+  static let efforts = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
   static let skill = ".agents/skills/talking-head-autoclip/SKILL.md"
   private static let doneResultKey = "clipDoneResultID"
+  private static let modelKey = "clipModel"
+  private static let effortKey = "clipEffort"
 
   @Published var workspace: String { didSet { defaults.set(workspace, forKey: "clipWorkspace") } }
-  @Published var model: String { didSet { defaults.set(model, forKey: "clipModel") } }
-  @Published var effort: String { didSet { defaults.set(effort, forKey: "clipEffort") } }
+  @Published var model: String {
+    didSet {
+      guard !isApplyingDetectedDefaults else { return }
+      hasExplicitModelSelection = true
+      defaults.set(model, forKey: Self.modelKey)
+    }
+  }
+  @Published var effort: String {
+    didSet {
+      guard !isApplyingDetectedDefaults else { return }
+      hasExplicitEffortSelection = true
+      defaults.set(effort, forKey: Self.effortKey)
+    }
+  }
   @Published private(set) var snapshot = ClipSnapshot()
+  @Published private(set) var catalogState: CodexCatalogState = .idle
   @Published private var doneResultID: String?
   private(set) var previousResult: ClipSnapshot?
   private let defaults: UserDefaults
@@ -105,6 +127,12 @@ final class ClipController: ObservableObject {
   private let downloads: URL
   private let live: Bool
   private let tools: () throws -> (python: URL, codex: String)
+  private let modelCatalog: (any CodexModelCatalogReading)?
+  private var hasExplicitModelSelection: Bool
+  private var hasExplicitEffortSelection: Bool
+  private var isApplyingDetectedDefaults = false
+  private var catalogGeneration = 0
+  private var catalogTask: Task<CodexModelCatalog, Error>?
   private var permissionRequestedFor: String?
   private var worker: Process?
   private var polling: Task<Void, Never>?
@@ -117,16 +145,20 @@ final class ClipController: ObservableObject {
       let python = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".talking-head-autoclip/venv/bin/python")
       return (python, try CodexBinaryLocator.resolveForLaunch())
-    }
+    },
+    modelCatalog: (any CodexModelCatalogReading)? = nil
   ) {
     self.defaults = defaults
     self.support = support
     self.downloads = downloads
     self.live = live
     self.tools = tools
+    self.modelCatalog = modelCatalog
+    hasExplicitModelSelection = defaults.string(forKey: Self.modelKey) != nil
+    hasExplicitEffortSelection = defaults.string(forKey: Self.effortKey) != nil
     workspace = defaults.string(forKey: "clipWorkspace") ?? ""
-    model = defaults.string(forKey: "clipModel") ?? Self.defaultModel
-    effort = defaults.string(forKey: "clipEffort") ?? "low"
+    model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
+    effort = defaults.string(forKey: Self.effortKey) ?? "low"
     doneResultID = defaults.string(forKey: Self.doneResultKey)
   }
 
@@ -135,7 +167,155 @@ final class ClipController: ObservableObject {
     let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     return ClipController(
       defaults: defaults, support: base.appendingPathComponent("Pulse/ClipJobs"),
-      downloads: fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0], live: live)
+      downloads: fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0], live: live,
+      modelCatalog: live ? CodexAppServerTransport() : nil)
+  }
+
+  var detectedCatalog: CodexModelCatalog? {
+    if case .loaded(let catalog) = catalogState { return catalog }
+    return nil
+  }
+
+  var availableModels: [CodexModelInfo] { detectedCatalog?.models ?? [] }
+
+  func detectedModel(for id: String) -> CodexModelInfo? {
+    let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+    return availableModels.first(where: { $0.id == trimmed })
+  }
+
+  func availableEfforts(for modelID: String) -> [CodexReasoningOption] {
+    if let detected = detectedModel(for: modelID), !detected.supportedReasoningEfforts.isEmpty {
+      return detected.supportedReasoningEfforts
+    }
+    return Self.efforts.map { CodexReasoningOption(effort: $0, description: "") }
+  }
+
+  func selectModel(_ newModel: String) {
+    if model != newModel { model = newModel }
+    let trimmed = newModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    let supported = availableEfforts(for: trimmed).map(\.effort)
+    guard !supported.isEmpty, !supported.contains(effort) else { return }
+    let preferred =
+      detectedModel(for: trimmed)?.defaultReasoningEffort
+      ?? (supported.contains("medium") ? "medium" : supported.first)
+    if let preferred, supported.contains(preferred) {
+      effort = preferred
+    } else if let first = supported.first {
+      effort = first
+    }
+  }
+
+  func refreshCodexModelsIfNeeded(retryIfUnavailable: Bool = false) async {
+    switch catalogState {
+    case .idle:
+      await refreshCodexModels()
+    case .unavailable:
+      if retryIfUnavailable { await refreshCodexModels() }
+    case .detecting, .loaded:
+      if let catalogTask { _ = try? await catalogTask.value }
+    }
+  }
+
+  func refreshCodexModels(force: Bool = false) async {
+    guard let modelCatalog else { return }
+    if !force, let catalogTask {
+      _ = try? await catalogTask.value
+      return
+    }
+    if force {
+      catalogTask?.cancel()
+      catalogTask = nil
+    }
+    catalogGeneration += 1
+    let generation = catalogGeneration
+    catalogState = .detecting
+    let task = Task { try await modelCatalog.readModelCatalog() }
+    catalogTask = task
+    do {
+      let catalog = try await task.value
+      guard generation == self.catalogGeneration else { return }
+      catalogTask = nil
+      catalogState = .loaded(catalog)
+      applyDetectedDefaults(from: catalog)
+    } catch is CancellationError {
+      if generation == self.catalogGeneration { catalogTask = nil }
+    } catch {
+      guard generation == self.catalogGeneration else { return }
+      catalogTask = nil
+      catalogState = .unavailable(Self.catalogErrorMessage(for: error))
+    }
+  }
+
+  private func applyDetectedDefaults(from catalog: CodexModelCatalog) {
+    let currentTrimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !hasExplicitModelSelection || currentTrimmed.isEmpty {
+      if let defaultModel = preferredModel(in: catalog) {
+        isApplyingDetectedDefaults = true
+        model = defaultModel.id
+        isApplyingDetectedDefaults = false
+      }
+    }
+
+    let activeModelID = model.trimmingCharacters(in: .whitespacesAndNewlines)
+    let supported = availableEfforts(for: activeModelID).map(\.effort)
+    guard !supported.isEmpty else { return }
+
+    if !hasExplicitEffortSelection {
+      if let resolved = preferredEffort(for: activeModelID, supported: supported, catalog: catalog)
+      {
+        isApplyingDetectedDefaults = true
+        effort = resolved
+        isApplyingDetectedDefaults = false
+      }
+    } else if !supported.contains(effort) {
+      if let resolved = preferredEffort(for: activeModelID, supported: supported, catalog: catalog)
+      {
+        effort = resolved
+      }
+    }
+  }
+
+  private func preferredModel(in catalog: CodexModelCatalog) -> CodexModelInfo? {
+    if let configured = catalog.configuredModel,
+      let match = catalog.models.first(where: { $0.id == configured })
+    {
+      return match
+    }
+    return catalog.models.first(where: \.isDefault) ?? catalog.models.first
+  }
+
+  private func preferredEffort(
+    for modelID: String, supported: [String], catalog: CodexModelCatalog
+  ) -> String? {
+    if modelID == catalog.configuredModel, let configured = catalog.configuredEffort,
+      supported.contains(configured)
+    {
+      return configured
+    }
+    if let modelDefault = catalog.models.first(where: { $0.id == modelID })?
+      .defaultReasoningEffort,
+      supported.contains(modelDefault)
+    {
+      return modelDefault
+    }
+    return supported.contains("medium") ? "medium" : supported.first
+  }
+
+  private static func catalogErrorMessage(for error: Error) -> String {
+    if let usageError = error as? CodexUsageError {
+      switch usageError {
+      case .serverExited:
+        return PulseLocalization.string("Codex closed before returning available models.")
+      case .serverRejected:
+        return PulseLocalization.string(
+          "Codex rejected the model list request. Check that you are signed in.")
+      case .invalidResponse:
+        return PulseLocalization.string("Codex returned model data Pulse could not read.")
+      case .binaryNotFound, .invalidBinaryOverride, .launchFailed, .timeout, .noQuota:
+        return usageError.userMessage
+      }
+    }
+    return error.localizedDescription
   }
 
   var hasWorkspace: Bool {
@@ -189,16 +369,42 @@ final class ClipController: ObservableObject {
       return
     }
     let selected = model.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !selected.isEmpty, Self.efforts.contains(effort) else {
+    let selectedEffort = effort.trimmingCharacters(in: .whitespacesAndNewlines)
+    let validEfforts = availableEfforts(for: selected).map(\.effort)
+    guard !selected.isEmpty, validEfforts.contains(selectedEffort) else {
       fail("Choose a model and reasoning effort in Settings.")
       return
     }
     let cutoff = defaults.double(forKey: "clipIgnoreAddedThrough")
     let root = workspace
-    let reasoning = effort
     let directory = downloads
+    let shouldAwaitDetection =
+      !hasExplicitModelSelection && modelCatalog != nil
+      && (catalogState == .idle || catalogState == .detecting)
+    let hadExplicitEffort = hasExplicitEffortSelection
     Task {
       do {
+        var resolvedModel = selected
+        var resolvedEffort = selectedEffort
+        if shouldAwaitDetection {
+          await refreshCodexModelsIfNeeded()
+          if !hasExplicitModelSelection {
+            let detectedID = model.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !detectedID.isEmpty { resolvedModel = detectedID }
+          }
+          if !hadExplicitEffort && !hasExplicitEffortSelection {
+            let detectedEffort = effort.trimmingCharacters(in: .whitespacesAndNewlines)
+            let supported = availableEfforts(for: resolvedModel).map(\.effort)
+            if supported.contains(detectedEffort) { resolvedEffort = detectedEffort }
+          }
+        }
+        let supportedEfforts = availableEfforts(for: resolvedModel).map(\.effort)
+        guard !resolvedModel.isEmpty, supportedEfforts.contains(resolvedEffort) else {
+          fail("Choose a model and reasoning effort in Settings.")
+          return
+        }
+        if snapshot.model != resolvedModel { snapshot.model = resolvedModel }
+        if snapshot.effort != resolvedEffort { snapshot.effort = resolvedEffort }
         let recording = try await Task.detached(priority: .userInitiated) {
           try RecordingSelection.latest(in: directory, after: cutoff)
         }.value
@@ -206,7 +412,7 @@ final class ClipController: ObservableObject {
           snapshot.phase = .noClip
           return
         }
-        try launch(recording, workspace: root, model: selected, effort: reasoning)
+        try launch(recording, workspace: root, model: resolvedModel, effort: resolvedEffort)
       } catch {
         fail(error.localizedDescription)
       }
