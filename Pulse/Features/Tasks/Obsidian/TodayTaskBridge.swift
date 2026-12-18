@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 
 @MainActor
@@ -19,7 +20,13 @@ final class TodayTaskBridge: ObservableObject {
   private var vault: TodayBridgeVault?
   private var day: String?
   private var lastObserved: ContinuousClock.Instant?
-  private var polling: Task<Void, Never>?
+  private var running = false
+  private var watcher: ChannelWatcher?
+  private lazy var deadline = RefreshDeadline { [weak self] in self?.scheduleChange(immediate: true)
+  }
+  private var changes: Task<Void, Never>?
+  private var dayChanged: AnyCancellable?
+  private var watchID = 0
   private var configurationInFlight = false
   private var generation = 0
   private var writes = 0
@@ -38,20 +45,62 @@ final class TodayTaskBridge: ObservableObject {
     }
   }
 
-  deinit { polling?.cancel() }
+  deinit {
+    changes?.cancel()
+  }
 
   func start() {
-    guard vault != nil, polling == nil else { return }
-    polling = Task { [weak self] in
-      while !Task.isCancelled {
-        await self?.refresh()
-        do {
-          try await Task.sleep(for: .milliseconds(750))
-        } catch {
-          return
-        }
+    guard vault != nil, !running else { return }
+    running = true
+    dayChanged = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+      .receive(on: RunLoop.main).sink { [weak self] _ in self?.scheduleChange() }
+    scheduleChange(immediate: true)
+  }
+
+  func stop() {
+    running = false
+    watchID &+= 1
+    watcher = nil
+    dayChanged = nil
+    deadline.clear()
+    changes?.cancel()
+    changes = nil
+  }
+
+  private func scheduleChange(immediate: Bool = false) {
+    guard running, changes == nil else { return }
+    let ticket = watchID
+    changes = Task { [weak self] in
+      if !immediate {
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
       }
+      guard let self, !Task.isCancelled, ticket == self.watchID else { return }
+      self.changes = nil
+      await self.refresh()
     }
+  }
+
+  private func observe(_ vault: TodayBridgeVault) async {
+    guard watcher == nil, running else { return }
+    let ticket = watchID
+    guard let fd = await storage.openChannel(vault) else { return }
+    guard running, ticket == watchID, watcher == nil else {
+      close(fd)
+      return
+    }
+    watcher = ChannelWatcher(fd: fd) { [weak self] removed in
+      guard let self, self.watchID == ticket else { return }
+      if removed { self.watcher = nil }
+      self.scheduleChange()
+    }
+  }
+
+  private func scheduleDeadline(_ expiry: TimeInterval? = nil) {
+    guard running else { return }
+    // Heartbeat expiry also handles a plugin that closes without a final write.
+    let fallback: TimeInterval = watcher == nil ? 5 : 60
+    let delay = min(fallback, expiry ?? fallback)
+    deadline.schedule(after: delay, tolerance: 0.1)
   }
 
   func connect(to selection: URL) async throws {
@@ -69,14 +118,19 @@ final class TodayTaskBridge: ObservableObject {
     defer { endConfiguration() }
     if let vault { try await storage.disconnect(vault) }
     defaults.removeObject(forKey: Self.vaultPreference)
-    polling?.cancel()
-    polling = nil
     reset(to: nil)
   }
 
   func refresh() async {
-    guard let vault, !configurationInFlight else { return }
-    await refreshSelection(vault, generation: generation)
+    guard let vault else { return }
+    guard !configurationInFlight else {
+      scheduleDeadline()
+      return
+    }
+    let ticket = generation
+    await observe(vault)
+    guard ticket == generation, !configurationInFlight else { return }
+    await refreshSelection(vault, generation: ticket)
   }
 
   func add(_ title: String) async throws {
@@ -117,6 +171,7 @@ final class TodayTaskBridge: ObservableObject {
       let next: TodayBridgeConnection =
         (error as? TodayBridgeError) == .protocolMismatch ? .protocolMismatch : .storageUnavailable
       if next != connection { connection = next }
+      scheduleDeadline()
     }
   }
 
@@ -154,6 +209,7 @@ final class TodayTaskBridge: ObservableObject {
       lastObserved.map({ state.observedAt >= $0 }) ?? true
     else { return }
     lastObserved = state.observedAt
+    scheduleDeadline(state.expiresIn)
     day = state.day
     if state.connection != connection { connection = state.connection }
     if state.tasks != tasks { tasks = state.tasks }
@@ -162,6 +218,7 @@ final class TodayTaskBridge: ObservableObject {
   }
 
   private func reset(to vault: TodayBridgeVault?) {
+    stop()
     generation += 1
     self.vault = vault
     vaultURL = vault?.url
@@ -193,4 +250,25 @@ final class TodayTaskBridge: ObservableObject {
     writes -= 1
     if writes == 0 { hasPendingWrite = false }
   }
+}
+
+// The source owns the descriptor until its cancellation handler runs, including
+// when a vault is switched while an old event is queued.
+private final class ChannelWatcher {
+  private let source: DispatchSourceFileSystemObject
+
+  @MainActor
+  init(fd: Int32, changed: @escaping @MainActor @Sendable (Bool) -> Void) {
+    let removed: DispatchSource.FileSystemEvent = [.delete, .rename, .revoke]
+    source = DispatchSource.makeFileSystemObjectSource(
+      fileDescriptor: fd, eventMask: removed.union([.write, .attrib]), queue: .main)
+    source.setCancelHandler { close(fd) }
+    source.setEventHandler { [weak self] in
+      guard let self else { return }
+      changed(!self.source.data.isDisjoint(with: removed))
+    }
+    source.resume()
+  }
+
+  deinit { source.cancel() }
 }

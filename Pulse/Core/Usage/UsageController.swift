@@ -19,19 +19,21 @@ final class UsageController: ObservableObject {
     self.refreshInterval = refreshInterval
   }
 
+  deinit { loop?.cancel() }
+
   func start() {
     guard loop == nil else { return }
-    loop = Task { [weak self] in
-      guard let self else { return }
-      await self.refresh()
+    loop = Task { [weak self, refreshInterval] in
+      await self?.refresh()
       while !Task.isCancelled {
         do {
-          try await Task.sleep(for: self.refreshInterval)
+          try await Task.sleep(
+            for: refreshInterval, tolerance: min(.seconds(3), refreshInterval / 20))
         } catch {
           break
         }
         guard !Task.isCancelled else { break }
-        await self.refresh()
+        await self?.refresh()
       }
     }
   }
@@ -110,7 +112,10 @@ final class UsageController: ObservableObject {
     guard !Task.isCancelled, currentGeneration == generation else { return }
     // Keep a visible quota steady during a background refresh. A failed fetch
     // still replaces it with an error, so an old value is never shown as current.
-    if case .success = state {} else { state = .loading }
+    switch state {
+    case .success, .loading: break
+    default: state = .loading
+    }
 
     do {
       let snapshot = try await provider.fetch()

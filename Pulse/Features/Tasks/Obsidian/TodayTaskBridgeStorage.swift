@@ -24,6 +24,23 @@ actor TodayBridgeStorage {
   private let root: URL
   private let now: @Sendable () -> Date
   private let files = FileManager.default
+  private var decodedClient: (id: String, data: Data, document: TodayBridgeClientDocument)?
+
+  // Watch the channel directory because the plugin replaces board.json atomically.
+  func openChannel(_ vault: TodayBridgeVault) -> Int32? {
+    let directory = channelDirectory(vault)
+    for folder in [root.deletingLastPathComponent(), root, directory] {
+      guard (try? checkPrivateDirectory(folder)) == true else { return nil }
+    }
+    let fd = open(directory.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    guard fd >= 0 else { return nil }
+    var info = stat()
+    guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
+      close(fd)
+      return nil
+    }
+    return fd
+  }
 
   init(root: URL, now: @escaping @Sendable () -> Date = { Date() }) {
     self.root = root
@@ -129,6 +146,7 @@ actor TodayBridgeStorage {
     let day = Self.dayKey(for: date)
     var client = original
     var connection: TodayBridgeConnection = .waiting
+    var expiresIn: TimeInterval?
     do {
       if let data = try read("board.json", in: vault) {
         let decoder = JSONDecoder()
@@ -136,6 +154,10 @@ actor TodayBridgeStorage {
         let board = try decoder.decode(TodayBridgeBoardDocument.self, from: data)
         let snapshot = try board.snapshot()
         connection = board.connection(on: day, now: date)
+        let remaining =
+          Double(board.heartbeat) / 1000 + TodayBridgeBoardDocument.heartbeatLifetime
+          - date.timeIntervalSince1970
+        if remaining >= 0 { expiresIn = remaining + 0.05 }
         if let snapshot, board.issue == nil || client.cache == nil {
           client.cache = snapshot
         }
@@ -149,7 +171,9 @@ actor TodayBridgeStorage {
 
     try change(&client, day, connection)
     if client != original { try writeClient(client, for: vault) }
-    return TodayBridgeSessionState(client: client, connection: connection, day: day)
+    var state = TodayBridgeSessionState(client: client, connection: connection, day: day)
+    state.expiresIn = expiresIn
+    return state
   }
 
   private static func acknowledge(
@@ -195,12 +219,17 @@ actor TodayBridgeStorage {
 
   private func loadClient(_ vault: TodayBridgeVault) throws -> TodayBridgeClientDocument? {
     guard let data = try read("client.json", in: vault) else { return nil }
+    // Recheck ownership, file type and bytes every time, even on a cache hit.
+    if let cached = decodedClient, cached.id == vault.id, cached.data == data {
+      return cached.document
+    }
     let decoder = JSONDecoder()
     do {
       try decoder.decode(TodayBridgeHeader.self, from: data).validate(vaultID: vault.id)
       let client = try decoder.decode(TodayBridgeClientDocument.self, from: data)
       let taskIDs = client.cache?.tasks.map(\.id) ?? []
       guard Set(taskIDs).count == taskIDs.count else { throw TodayBridgeError.storageUnavailable }
+      decodedClient = data.count <= 262_144 ? (vault.id, data, client) : nil
       return client
     } catch let error as TodayBridgeError {
       throw error

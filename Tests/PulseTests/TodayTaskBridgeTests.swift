@@ -418,6 +418,63 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertNil(presentation.drafts[vault.url])
   }
 
+  func testWatcherFollowsAtomicBoardAndDirectoryReplacementAndStops() async throws {
+    let fixture = try fixture()
+    let name = "PulseChannel.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root, now: { fixture.now })
+    try await bridge.connect(to: fixture.makeVault("Events"))
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    await bridge.refresh()
+    func expect(_ title: String) async throws {
+      for _ in 0..<100 {
+        if bridge.tasks.first?.title == title { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      XCTFail("Missed atomic update")
+    }
+    try fixture.publish(vault, tasks: [fixture.quick])
+    try await expect("Quick")
+    let folder = fixture.channel(vault)
+    let old = fixture.directory.appendingPathComponent("old")
+    try FileManager.default.moveItem(at: folder, to: old)
+    try FileManager.default.copyItem(at: old, to: folder)
+    try fixture.publish(vault, tasks: [fixture.project])
+    try await expect("Project")
+    try fixture.publish(vault, tasks: [fixture.quick])
+    try await expect("Quick")
+    try await bridge.disconnect()
+    try fixture.publish(vault, tasks: [fixture.project])
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertTrue(bridge.tasks.isEmpty)
+    XCTAssertEqual(bridge.connection, .off)
+  }
+
+  func testHeartbeatExpiryWithNoFurtherWrites() async throws {
+    let fixture = try fixture()
+    let name = "PulseExpiry.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root)
+    defer { bridge.stop() }
+    try await bridge.connect(to: fixture.makeVault("Expiry"))
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let now = Date()
+    let board = TodayBridgeBoardDocument(
+      vaultID: vault.id, heartbeat: Int64((now.timeIntervalSince1970 - 11.4) * 1000),
+      day: TodayBridgeStorage.dayKey(for: now), tasks: [fixture.quick])
+    try JSONEncoder().encode(board).write(
+      to: fixture.channel(vault).appendingPathComponent("board.json"), options: .atomic)
+    await bridge.refresh()
+    XCTAssertEqual(bridge.connection, .connected)
+    for _ in 0..<100 where bridge.connection == .connected {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(bridge.connection, .waiting)
+    XCTAssertEqual(bridge.tasks.first?.title, "Quick")
+  }
+
   private func fixture() throws -> BridgeFixture {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("PulseToday-\(UUID())", isDirectory: true)

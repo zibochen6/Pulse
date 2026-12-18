@@ -9,6 +9,7 @@ final class AppConfig: ObservableObject {
 
   private enum Key {
     static let launchAtLoginRequested = "launchAtLoginRequested"
+    static let backgroundNetworkChecks = "backgroundNetworkChecks"
     static let showMenuBarLabel = "showMenuBarLabel"
     static let vipBalanceEnabled = "vipBalanceEnabled"
     static let deepSeekBalanceEnabled = "deepSeekBalanceEnabled"
@@ -17,6 +18,7 @@ final class AppConfig: ObservableObject {
   }
 
   @Published private(set) var launchAtLoginRequested: Bool
+  @Published private(set) var backgroundNetworkChecks: Bool
   @Published private(set) var showMenuBarLabel: Bool
   @Published private(set) var vipBalanceEnabled: Bool
   @Published private(set) var deepSeekBalanceEnabled: Bool
@@ -36,6 +38,7 @@ final class AppConfig: ObservableObject {
     self.defaults = defaults
     self.loginItemService = loginItemService
     launchAtLoginRequested = defaults.bool(forKey: Key.launchAtLoginRequested)
+    backgroundNetworkChecks = defaults.bool(forKey: Key.backgroundNetworkChecks)
     showMenuBarLabel = defaults.bool(forKey: Key.showMenuBarLabel)
     vipBalanceEnabled = defaults.object(forKey: Key.vipBalanceEnabled) as? Bool ?? true
     deepSeekBalanceEnabled = defaults.object(forKey: Key.deepSeekBalanceEnabled) as? Bool ?? true
@@ -67,6 +70,12 @@ final class AppConfig: ObservableObject {
       windowTransparencyRange.upperBound, max(windowTransparencyRange.lowerBound, value))
     let step = windowTransparencyStep
     return ((clamped + step / 2) / step) * step
+  }
+
+  func setBackgroundNetworkChecks(_ enabled: Bool) {
+    guard backgroundNetworkChecks != enabled else { return }
+    backgroundNetworkChecks = enabled
+    defaults.set(enabled, forKey: Key.backgroundNetworkChecks)
   }
 
   func setShowMenuBarLabel(_ enabled: Bool) {

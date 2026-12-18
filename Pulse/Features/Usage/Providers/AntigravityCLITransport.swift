@@ -17,6 +17,30 @@ struct AntigravityCLITransport: AntigravityCLIReading {
   var home = NSHomeDirectory()
   var timeout: Duration = .seconds(16)
 
+  private struct Executable: Equatable, Sendable {
+    let path: String
+    let device: dev_t
+    let inode: ino_t
+    let size: off_t
+    let modified, changed: Int
+    let modifiedNanos, changedNanos: Int
+
+    init?(_ path: String) {
+      var info = stat()
+      guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+      self.path = path
+      device = info.st_dev
+      inode = info.st_ino
+      size = info.st_size
+      modified = info.st_mtimespec.tv_sec
+      modifiedNanos = info.st_mtimespec.tv_nsec
+      changed = info.st_ctimespec.tv_sec
+      changedNanos = info.st_ctimespec.tv_nsec
+    }
+  }
+
+  private let supported = OSAllocatedUnfairLock<Executable?>(initialState: nil)
+
   func readUsage() async throws -> AntigravityCLIResult {
     let cancelled = OSAllocatedUnfairLock(initialState: false)
     return try await withTaskCancellationHandler {
@@ -39,11 +63,18 @@ struct AntigravityCLITransport: AntigravityCLIReading {
       "Pulse-Gemini-\(UUID())", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let childEnvironment = try prepareEnvironment(in: directory)
-    let version = try runProcess(
-      binary, arguments: ["--version"], in: directory, environment: childEnvironment,
-      timeout: .seconds(3), cancelled: cancelled)
-    guard version.status == 0, Self.supportsUsage(String(decoding: version.stdout, as: UTF8.self))
-    else { throw AntigravityUsageError.unsupportedCLI }
+    // Cache only a successful gate, scoped to this transport and this executable.
+    guard let executable = Executable(binary) else { throw AntigravityUsageError.binaryNotFound }
+    if !supported.withLock({ $0 == executable }) {
+      let version = try runProcess(
+        binary, arguments: ["--version"], in: directory, environment: childEnvironment,
+        timeout: .seconds(3), cancelled: cancelled)
+      guard version.status == 0,
+        Self.supportsUsage(String(decoding: version.stdout, as: UTF8.self)),
+        executable == Executable(binary)
+      else { throw AntigravityUsageError.unsupportedCLI }
+      supported.withLock { $0 = executable }
+    }
 
     return try runProcess(
       binary,

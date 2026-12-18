@@ -11,6 +11,7 @@
 		0C383B38114059B25D399365 /* HomeViewRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D8CE154204D50F7F604EA7 /* HomeViewRenderingTests.swift */; };
 		1032D7E2BC7C7D2B7F30890A /* PulseApplicationMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441866DB43F7C8459D8A210B /* PulseApplicationMenuTests.swift */; };
 		166ED168C944009DA1A31834 /* PulseFocusEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6FE7FC418EBBA7521EEB4C /* PulseFocusEffect.swift */; };
+		19CB4EAF3718B8FE69410178 /* PulseNetwork.c in Sources */ = {isa = PBXBuildFile; fileRef = 9DB49C1C5D76A2B72E3E2E2D /* PulseNetwork.c */; };
 		1B3A9C5B59FAFE1527DD6128 /* UsageController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5763D22FF29A87447FD82E62 /* UsageController.swift */; };
 		1B760C5C8555A2A1141233E7 /* UpdateVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D94C4F7CE4DBBDC535507E9 /* UpdateVersion.swift */; };
 		1BE60A027FF7E01300C38221 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = 2EE9BB373C63BB81C8BD7906 /* THIRD_PARTY_NOTICES.md */; };
@@ -66,9 +67,11 @@
 		85B40BEF67AA1C3909B2B0A7 /* LocalTaskController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A96382B34E302A7A4571435 /* LocalTaskController.swift */; };
 		884D1158FED36B0697BDED86 /* LocalTagReorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC0456615A31D8440AB8ECE /* LocalTagReorder.swift */; };
 		8B4E3BDB920735E58A0A4184 /* UpdateChecksum.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DE6098E5849B352D6A230BC /* UpdateChecksum.swift */; };
+		8F53DC13CC32CD41B6646606 /* RefreshDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F8C55FB7AE210942C130A08 /* RefreshDeadline.swift */; };
 		9251AF094DA284F032C17F7E /* TodayTaskBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD4362E7FF7CDA58186C582 /* TodayTaskBridge.swift */; };
 		92526D6A0C60CAA531B5A941 /* DeepSeekUsageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D031446E76DE601D0D7B2F /* DeepSeekUsageTests.swift */; };
 		92AD78C730D8747970CAD1EA /* UpdatePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A78C1EC9187C29E8EB5C633 /* UpdatePreferences.swift */; };
+		93B29A8F842BB1BFD23CFC41 /* SharedNetworkStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC32CD300ADEA21D093D85EA /* SharedNetworkStatus.swift */; };
 		94B880F789FC10F3C8FD7AE2 /* PopoverPageControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C97740D0274E93D479A5EC8 /* PopoverPageControllerTests.swift */; };
 		9D307042CBF01C7C0DBDD507 /* FocusTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17CC977D21AFECB6D29525 /* FocusTimerController.swift */; };
 		9D9FE44395812CDEE6AFDBBA /* CodexColorIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F2A0A8DFBF3B7B1C314D8AEB /* CodexColorIcon.png */; };
@@ -199,17 +202,21 @@
 		7E73F80F3C7C6B0FCF5425EA /* DeepSeekProviderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekProviderIcon.swift; sourceTree = "<group>"; };
 		84E9A7F3F6DE36F13930B307 /* VIPProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPProvider.swift; sourceTree = "<group>"; };
 		8640378DE0FFF05DEF0B1830 /* AntigravityProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityProvider.swift; sourceTree = "<group>"; };
+		8CCC4AB55AC66A81D650793E /* PulseNetwork.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PulseNetwork.h; sourceTree = "<group>"; };
 		8D549FC743240543EAF1AF1D /* CodexUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexUsageTests.swift; sourceTree = "<group>"; };
 		8E755A038311E5C9CCE10662 /* PulseSharedControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseSharedControls.swift; sourceTree = "<group>"; };
+		8F8C55FB7AE210942C130A08 /* RefreshDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshDeadline.swift; sourceTree = "<group>"; };
 		9565C857E8DA4981567DEDF7 /* UpdateLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateLogicTests.swift; sourceTree = "<group>"; };
 		9A78C1EC9187C29E8EB5C633 /* UpdatePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatePreferences.swift; sourceTree = "<group>"; };
 		9A9B38DEB4334CADF3F5F6F6 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		9C97740D0274E93D479A5EC8 /* PopoverPageControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverPageControllerTests.swift; sourceTree = "<group>"; };
 		9D4228C05D50510CB51BF48D /* UpdateArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateArchive.swift; sourceTree = "<group>"; };
+		9DB49C1C5D76A2B72E3E2E2D /* PulseNetwork.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = PulseNetwork.c; sourceTree = "<group>"; };
 		9F20723DA614DC71D74482F3 /* FocusTimerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimerControllerTests.swift; sourceTree = "<group>"; };
 		A4D3B10002AC4D6C42BE2340 /* PopoverInteractionHoldsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverInteractionHoldsTests.swift; sourceTree = "<group>"; };
 		AA5304F589667B9760522B5D /* VIPUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPUsageTests.swift; sourceTree = "<group>"; };
 		ABD4362E7FF7CDA58186C582 /* TodayTaskBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTaskBridge.swift; sourceTree = "<group>"; };
+		AC32CD300ADEA21D093D85EA /* SharedNetworkStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedNetworkStatus.swift; sourceTree = "<group>"; };
 		AD0210F151F1BAE5E7BC8820 /* APIKeyConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeyConfiguration.swift; sourceTree = "<group>"; };
 		AD078A2F6E9761F45134DBF8 /* TodayTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTasksView.swift; sourceTree = "<group>"; };
 		AE9BB2D02767F384B6D283C4 /* ProviderStatusButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderStatusButton.swift; sourceTree = "<group>"; };
@@ -260,6 +267,7 @@
 				E2379293C4F1BE631DDFEB05 /* DeepSeekConfiguration.swift */,
 				34A0BCE1910BB558ED9C82D8 /* LoginItemService.swift */,
 				5D2A75EAE51FAE72110F2B62 /* PulseLocalization.swift */,
+				8F8C55FB7AE210942C130A08 /* RefreshDeadline.swift */,
 				46F164972943AB9CCA0C495A /* SecretStore.swift */,
 				5823C23B8E4F0D4F7DA8E7A9 /* VIPConfiguration.swift */,
 				F9A3ACC69B4241B4B451303D /* Update */,
@@ -345,6 +353,9 @@
 				23FA5ABC76ECC6D400EA5D60 /* NetworkProbe.swift */,
 				57770AE0EDD43E07DF2332AA /* NetworkStatusController.swift */,
 				EC14E8DBC017AB6C58E1A6C3 /* NetworkStatusView.swift */,
+				9DB49C1C5D76A2B72E3E2E2D /* PulseNetwork.c */,
+				8CCC4AB55AC66A81D650793E /* PulseNetwork.h */,
+				AC32CD300ADEA21D093D85EA /* SharedNetworkStatus.swift */,
 			);
 			path = Network;
 			sourceTree = "<group>";
@@ -711,15 +722,18 @@
 				166ED168C944009DA1A31834 /* PulseFocusEffect.swift in Sources */,
 				401B64372CE5C3884BC1A8B2 /* PulseLocalization.swift in Sources */,
 				77505DE63A22592DA6B881BC /* PulseMain.swift in Sources */,
+				19CB4EAF3718B8FE69410178 /* PulseNetwork.c in Sources */,
 				284B415B04F56FFE2ABA19ED /* PulseRuntimeServices.swift in Sources */,
 				B415DCE4C64CCFE45FDE4734 /* PulseSection.swift in Sources */,
 				6BB6BF529BA3E006464A3D04 /* PulseSharedControls.swift in Sources */,
 				30BCC1369E9700D3E26CDC7F /* QuickCopyController.swift in Sources */,
 				D8EF3C06B7FAB204D4137F33 /* QuickCopyView.swift in Sources */,
+				8F53DC13CC32CD41B6646606 /* RefreshDeadline.swift in Sources */,
 				66CAE67A523CE15785F80E19 /* SecretStore.swift in Sources */,
 				443248E0C08AE8AE68993FB3 /* SettingsPresentation.swift in Sources */,
 				78C6122344747E555A5DF17A /* SettingsView.swift in Sources */,
 				DF2C068021DEE47F4B27695D /* SettingsWindowController.swift in Sources */,
+				93B29A8F842BB1BFD23CFC41 /* SharedNetworkStatus.swift in Sources */,
 				9251AF094DA284F032C17F7E /* TodayTaskBridge.swift in Sources */,
 				2E41EE9823D70EBA808DD645 /* TodayTaskBridgeProtocol.swift in Sources */,
 				6C36AAB1DD4A84F177FA72B9 /* TodayTaskBridgeStorage.swift in Sources */,
@@ -859,8 +873,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.33;
+				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Pulse/Features/Network/PulseNetwork.h;
 			};
 			name = Debug;
 		};
@@ -881,8 +897,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.33;
+				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Pulse/Features/Network/PulseNetwork.h;
 			};
 			name = Release;
 		};

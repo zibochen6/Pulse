@@ -171,9 +171,11 @@ struct TodayBridgeBoardDocument: Codable, Sendable {
     return nil
   }
 
+  static let heartbeatLifetime: TimeInterval = 12
+
   func connection(on day: String, now: Date) -> TodayBridgeConnection {
     let age = now.timeIntervalSince1970 - Double(heartbeat) / 1000
-    guard (-2...12).contains(age) else { return .waiting }
+    guard (-2...Self.heartbeatLifetime).contains(age) else { return .waiting }
     switch issue {
     case .sourceUnavailable: return .sourceUnavailable
     case .protocolMismatch: return .protocolMismatch
@@ -190,6 +192,7 @@ struct TodayBridgeSessionState: Sendable {
   let operations: [TodayBridgeOperation]
   let failures: [TodayBridgeFailure]
   let observedAt = ContinuousClock.now
+  var expiresIn: TimeInterval?
 
   init(client: TodayBridgeClientDocument, connection: TodayBridgeConnection, day: String) {
     operations = client.operations

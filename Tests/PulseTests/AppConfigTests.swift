@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class AppConfigTests: XCTestCase {
+  func testBackgroundNetworkChecksRequireOptInAndPersist() throws {
+    let (defaults, suiteName) = try makeDefaults()
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let service = FakeLoginItemService()
+    let config = AppConfig(defaults: defaults, loginItemService: service)
+    XCTAssertFalse(config.backgroundNetworkChecks)
+    config.setBackgroundNetworkChecks(true)
+    XCTAssertTrue(AppConfig(defaults: defaults, loginItemService: service).backgroundNetworkChecks)
+    config.setBackgroundNetworkChecks(false)
+    XCTAssertFalse(defaults.bool(forKey: "backgroundNetworkChecks"))
+  }
+
   func testWindowTransparencyDefaultsClampsAndPersists() throws {
     let (defaults, suiteName) = try makeDefaults()
     defer { defaults.removePersistentDomain(forName: suiteName) }

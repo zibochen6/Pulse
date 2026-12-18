@@ -55,13 +55,15 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       : FileManager.default.temporaryDirectory.appendingPathComponent(
         "PulseTestHost-\(ProcessInfo.processInfo.processIdentifier)/ObsidianToday/v1",
         isDirectory: true))
-  private lazy var clips = ClipController.production(defaults: Self.runtimeDefaults,
+  private lazy var clips = ClipController.production(
+    defaults: Self.runtimeDefaults,
     live: Self.runtimeServices.permitsLiveAccess)
   private lazy var clipNotifications = ClipNotifications()
   private let todayPresentation = TodayTaskPresentation()
   private lazy var quickCopy: QuickCopyController = {
     let live = Self.runtimeServices.permitsLiveAccess
-    let directory = live
+    let directory =
+      live
       ? LocalTaskStore.defaultFileURL.deletingLastPathComponent()
       : FileManager.default.temporaryDirectory.appendingPathComponent(
         "PulseTestHost-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
@@ -105,8 +107,11 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   })
   private var focusTimerSubscription: AnyCancellable?
   private let networkStatus: NetworkStatusController? =
-    PulseAppDelegate.runtimeServices.permitsLiveAccess ? NetworkStatusController() : nil
+    PulseAppDelegate.runtimeServices.permitsLiveAccess
+    ? NetworkStatusController(shared: SharedNetworkStatus.load) : nil
   private var networkPageSubscription: AnyCancellable?
+  private var backgroundSubscription: AnyCancellable?
+  private var sleepSubscription: AnyCancellable?
   private var wakeSubscription: AnyCancellable?
   /// Updates are user-visible state, so the controller lives for the app's
   /// lifetime and is shared by the popover and Settings.
@@ -168,8 +173,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = PulseApplicationMenu.makeMainMenu(target: self)
     NSApp.setActivationPolicy(.accessory)
-    vipConfiguration.refresh()
-    deepSeekConfiguration.refresh()
+    if config.vipBalanceEnabled { vipConfiguration.refresh() }
+    if config.deepSeekBalanceEnabled { deepSeekConfiguration.refresh() }
     if Self.runtimeServices.permitsLiveAccess {
       clipNotifications.register()
       clips.requestNotifications = { [weak self] in self?.clipNotifications.requestPermission() }
@@ -178,10 +183,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         self?.updates.scheduleAutomaticInstallWhenIdle()
       }
       clips.restore()
-      Task { [weak self] in await self?.clips.refreshCodexModelsIfNeeded() }
     }
     configureStatusItem()
-    configurePopover()
     observeMenuInteractions()
     todayBridge.start()
 
@@ -190,6 +193,13 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         if !isRunning { self?.updates.scheduleAutomaticInstallWhenIdle() }
       }
     networkStatus?.observePath()
+    backgroundSubscription = config.$backgroundNetworkChecks.sink { [weak self] enabled in
+      self?.networkStatus?.setBackgroundEnabled(enabled)
+    }
+    sleepSubscription = NSWorkspace.shared.notificationCenter
+      .publisher(for: NSWorkspace.willSleepNotification)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.networkStatus?.setSleeping(true) }
     networkPageSubscription = pages.$page.dropFirst().sink { [weak self] page in
       guard let self else { return }
       self.networkStatus?.setVisible(self.popover.isShown && page == .home)
@@ -198,7 +208,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .publisher(for: NSWorkspace.didWakeNotification)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
-        self?.networkStatus?.invalidate()
+        self?.networkStatus?.setSleeping(false)
         self?.focusTimer.finishIfDue()
         Task { [weak self] in await self?.todayBridge.refresh() }
       }
@@ -251,6 +261,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     reopenIntent.clear()
     hoverController.reset()
     stopTrackingPopoverInput()
+    networkStatus?.setSleeping(true)
+    todayBridge.stop()
     credentialRefresh?.cancel()
     focusTimerSubscription?.cancel()
     focusTimer.cancel()
@@ -322,7 +334,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         quickCopy: quickCopy,
         onQuickCopyEditingChanged: { [weak self] active in
           guard let self else { return }
-          self.interactionHolds.set(.quickCopyEditor, active: active && self.pages.page == .quickCopy)
+          self.interactionHolds.set(
+            .quickCopyEditor, active: active && self.pages.page == .quickCopy)
         },
         onPopoverLayoutChanged: { [weak self] layout in self?.reportPopoverLayout(layout) }
       )
@@ -483,9 +496,10 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   private func pointerPresence() -> PopoverPointerPresence {
     let contentView = popover.contentViewController?.view
     let pointer = NSEvent.mouseLocation
-    let overPanel = contentView?.window.map {
-      PopoverPointerPresence.coversPopover(pointer, frame: $0.frame, screen: $0.screen?.frame)
-    } ?? false
+    let overPanel =
+      contentView?.window.map {
+        PopoverPointerPresence.coversPopover(pointer, frame: $0.frame, screen: $0.screen?.frame)
+      } ?? false
     return PopoverPointerPresence(
       statusButton: pointerInside(statusItem.button, at: pointer),
       content: pointerInside(contentView, at: pointer),
@@ -502,10 +516,13 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   private func updateStatusButton(showName: Bool, usageState: UsageRefreshState) {
     guard let button = statusItem.button else { return }
     let name = showName || button.image == nil ? "Pulse " : ""
-    button.attributedTitle = NSAttributedString(
-      string: " \(name)\(UsageMenuFormatter.title(for: usageState))",
-      attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
-    )
+    let title = " \(name)\(UsageMenuFormatter.title(for: usageState))"
+    if button.attributedTitle.string != title {
+      button.attributedTitle = NSAttributedString(
+        string: title,
+        attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
+      )
+    }
     switch usageState {
     case .loading:
       button.toolTip = PulseLocalization.string("Codex usage is loading")
@@ -537,6 +554,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       return
     }
     guard !popover.isShown, let button = statusItem.button, button.window != nil else { return }
+    if popover.contentViewController == nil { configurePopover() }
     let viaKeyboard = source == .keyboard
     popoverFocus.setKeyboardNavigation(viaKeyboard)
     pages.reset()
@@ -579,11 +597,13 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }
 
   private func refreshPopoverData() {
-    if credentialRefresh == nil {
+    if credentialRefresh == nil && (config.vipBalanceEnabled || config.deepSeekBalanceEnabled) {
       credentialRefresh = Task { [weak self] in
         guard let self else { return }
-        async let vip: Void = self.vipConfiguration.refreshInBackground()
-        async let deepSeek: Void = self.deepSeekConfiguration.refreshInBackground()
+        async let vip: Void =
+          self.config.vipBalanceEnabled ? self.vipConfiguration.refreshInBackground() : ()
+        async let deepSeek: Void =
+          self.config.deepSeekBalanceEnabled ? self.deepSeekConfiguration.refreshInBackground() : ()
         _ = await (vip, deepSeek)
         self.credentialRefresh = nil
       }

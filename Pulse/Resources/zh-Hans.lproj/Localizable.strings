@@ -455,3 +455,8 @@
 "Fewer than three valid responses" = "有效样本不足 3 个";
 "Updated at %@" = "更新于 %@";
 "Click to check again" = "点击重新检测";
+
+"Background network checks" = "后台检测网络";
+"Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available." = "活跃时约每分钟检测一次，空闲时降低频率。优先复用龙猫守护近期的测速结果。";
+"Measured by Pulse" = "由 Pulse 实测";
+"Recent Longmao Guard samples" = "龙猫守护近期测速";

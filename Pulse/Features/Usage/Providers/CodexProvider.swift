@@ -65,13 +65,14 @@ struct CodexProvider: UsageProviding {
 /// The only boundary that knows Codex's JSON response shape.
 enum CodexRateLimitDecoder {
   static func decode(_ response: Data, fetchedAt: Date) throws -> UsageSnapshot {
-    guard let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any]
-    else { throw CodexUsageError.invalidResponse }
-    if object["error"] != nil { throw CodexUsageError.serverRejected }
-    guard let rawResult = object["result"] as? [String: Any],
-      let resultData = try? JSONSerialization.data(withJSONObject: rawResult),
-      let result = try? JSONDecoder().decode(RateLimitsResult.self, from: resultData)
-    else { throw CodexUsageError.invalidResponse }
+    let result: RateLimitsResult
+    do {
+      result = try JSONDecoder().decode(Response.self, from: response).result
+    } catch let error as CodexUsageError {
+      throw error
+    } catch {
+      throw CodexUsageError.invalidResponse
+    }
 
     // A different limit ID may describe a different product. Never present it as Codex.
     let selected: RateLimitSet?
@@ -110,6 +111,19 @@ enum CodexRateLimitDecoder {
     }
     return UsageSnapshot(
       providerID: "codex", fetchedAt: fetchedAt, metrics: unique.map(UsageMetric.quota))
+  }
+
+  // Decode the envelope and payload in one pass, without copying account data
+  // through an intermediate dictionary and re-encoding it as JSON.
+  private struct Response: Decodable {
+    enum Keys: String, CodingKey { case error, result }
+    let result: RateLimitsResult
+
+    init(from decoder: Decoder) throws {
+      let fields = try decoder.container(keyedBy: Keys.self)
+      if fields.contains(.error) { throw CodexUsageError.serverRejected }
+      result = try fields.decode(RateLimitsResult.self, forKey: .result)
+    }
   }
 
   private struct RateLimitsResult: Decodable {

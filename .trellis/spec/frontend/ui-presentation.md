@@ -153,7 +153,12 @@ discarded. The decision belongs before `restartToUpdate()`.
 
 Keep the leading control on Home within 165 points. Preserve the positions of the
 four action buttons and the provider divider. The menu bar icon remains unchanged.
-The app delegate owns the controller and enables probes only while Home is visible.
+The app delegate owns one network controller. Checks run only on Home unless
+the user enables background checks in General. Use a one-minute active interval,
+five minutes while idle or in low power mode with Home closed, and pause on sleep.
+Reuse recent matching local guard samples read-only. Show source and per-site times.
+A missing address may be filled by a single trace while Home is visible. Force a
+full in-process check on click. Do not spawn curl processes or poll for completion.
 Tests and previews inject synthetic results under PULSE_DISABLE_LIVE_USAGE.
 On route changes or wake, discard the exit and reject responses from the prior
 generation. Do not log or persist addresses, or display the IP outside the tooltip.

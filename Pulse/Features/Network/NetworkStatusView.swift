@@ -6,14 +6,16 @@ struct NetworkPresentation {
   var refreshing = false
   private var exit: NetworkExit? { snapshot?.exit }
   var flag: String? {
-    guard let exit else { return nil }
-    return exit.region.unicodeScalars.compactMap { UnicodeScalar($0.value + 127397) }
+    guard let region = snapshot?.region else { return nil }
+    return region.unicodeScalars.compactMap { UnicodeScalar($0.value + 127397) }
       .map(String.init).joined()
   }
 
   var title: String {
     guard let snapshot else { return PulseLocalization.string("Checking network…") }
-    if let exit { return locale.localizedString(forRegionCode: exit.region) ?? exit.region }
+    if let region = snapshot.region {
+      return locale.localizedString(forRegionCode: region) ?? region
+    }
     if snapshot.route == .unavailable { return PulseLocalization.string("Route unavailable") }
     if snapshot.samples.contains(where: { $0.milliseconds != nil }) {
       return PulseLocalization.string("Unknown region")
@@ -24,7 +26,7 @@ struct NetworkPresentation {
 
   var latency: String? {
     if let value = snapshot?.median { return "\(value) ms" }
-    return exit == nil ? nil : (refreshing ? "…" : "— ms")
+    return snapshot?.region == nil ? nil : (refreshing ? "…" : "— ms")
   }
 
   enum Quality { case fast, average, slow, unknown }
@@ -43,9 +45,13 @@ struct NetworkPresentation {
     case .direct: rows.append(PulseLocalization.string("Direct connection"))
     case .proxy(_, let address): rows.append(PulseLocalization.format("System proxy   %@", address))
     }
+    if !snapshot.samples.isEmpty {
+      rows.append(
+        PulseLocalization.string(
+          snapshot.sharedLine == nil ? "Measured by Pulse" : "Recent Longmao Guard samples"))
+    }
     if refreshing {
       rows.append(PulseLocalization.string("Checking network…"))
-      return rows.joined(separator: "\n")
     }
     if !snapshot.samples.isEmpty {
       rows.append("")
@@ -53,7 +59,9 @@ struct NetworkPresentation {
         let value =
           sample.milliseconds.map { "\($0) ms" }
           ?? PulseLocalization.string(sample.timedOut ? "Timed out" : "Unavailable")
-        rows.append("\(sample.site.rawValue)    \(value)")
+        let time =
+          sample.sampledAt.map { "    " + $0.formatted(date: .omitted, time: .standard) } ?? ""
+        rows.append("\(sample.site.rawValue)    \(value)\(time)")
       }
       rows.append("")
       rows.append(
@@ -99,7 +107,7 @@ struct NetworkStatusView: View {
         }
         .frame(width: 21, height: 20)
         Group {
-          if let code = controller.snapshot?.exit?.region {
+          if let code = controller.snapshot?.region {
             ViewThatFits(in: .horizontal) {
               Text(verbatim: model.title).fixedSize()
               Text(verbatim: code)

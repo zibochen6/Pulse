@@ -17,14 +17,17 @@ final class NetworkStatusTests: XCTestCase {
   }
 
   func testInvalidHTTPTimeoutAndMalformedTraceCannotEnterMedian() {
-    let trace = "ip=203.0.113.42\nloc=SG\n\n200 0.1239"
-    XCTAssertEqual(NetworkProbe.parse(.edge, code: 0, output: trace).milliseconds, 124)
-    XCTAssertNil(NetworkProbe.parse(.edge, code: 0, output: "\n200 0.3").milliseconds)
-    XCTAssertNil(NetworkProbe.parse(.chat, code: 56, output: "\n200 0.9").milliseconds)
-    XCTAssertNil(NetworkProbe.parse(.google, code: 0, output: "\n403 0.8").milliseconds)
-    XCTAssertTrue(NetworkProbe.parse(.video, code: 28, output: "\n000 7").timedOut)
-    XCTAssertNil(NetworkProbe.parse(.chat, code: 0, output: "\n200 NaN").milliseconds)
-    XCTAssertEqual(NetworkProbe.parse(.gravity, code: 0, output: "\n404 1.125").milliseconds, 1125)
+    let trace = "ip=203.0.113.42\nloc=SG\n"
+    XCTAssertEqual(
+      NetworkProbe.parse(.edge, code: 0, status: 200, seconds: 0.1239, trace: trace).milliseconds,
+      124)
+    XCTAssertNil(NetworkProbe.parse(.edge, code: 0, status: 200, seconds: 0.3).milliseconds)
+    XCTAssertNil(NetworkProbe.parse(.chat, code: 56, status: 200, seconds: 0.9).milliseconds)
+    XCTAssertNil(NetworkProbe.parse(.google, code: 0, status: 403, seconds: 0.8).milliseconds)
+    XCTAssertTrue(NetworkProbe.parse(.video, code: 28, status: 0, seconds: 7).timedOut)
+    XCTAssertNil(NetworkProbe.parse(.chat, code: 0, status: 200, seconds: .nan).milliseconds)
+    XCTAssertEqual(
+      NetworkProbe.parse(.gravity, code: 0, status: 404, seconds: 1.125).milliseconds, 1125)
   }
 
   func testMedianThresholdsAndAtLeastThreeSamples() {
@@ -64,19 +67,14 @@ final class NetworkStatusTests: XCTestCase {
     XCTAssertNil(proxy("credentials@host", 80, kCFProxyTypeHTTP).curlProxy)
     XCTAssertNil(proxy("localhost", 70000, kCFProxyTypeHTTP).curlProxy)
     XCTAssertNil(proxy("localhost", 7890, kCFProxyTypeAutoConfigurationURL).curlProxy)
-    for site in NetworkSite.allCases {
-      let args = NetworkProbe.arguments(site, proxy: try XCTUnwrap(https.curlProxy))
-      XCTAssertEqual(args.first, "-q")
-      XCTAssertEqual(
-        args[try XCTUnwrap(args.firstIndex(of: "--proxy")) + 1], "http://127.0.0.1:7890")
-      XCTAssertEqual(args[try XCTUnwrap(args.firstIndex(of: "--noproxy")) + 1], "")
-      XCTAssertEqual(args.last, site.endpoint)
-      XCTAssertFalse(args.contains("--location"))
-    }
+    XCTAssertEqual(NetworkRoute.direct.curlProxy, "")
+    XCTAssertNil(NetworkRoute.unavailable.curlProxy)
+    XCTAssertTrue(NetworkSite.allCases.allSatisfy { $0.endpoint.hasPrefix("https://") })
   }
 
   func testAddressOnlyAppearsInDetailsAndIsDiscardedOnTraceFailure() {
-    let edge = NetworkProbe.parse(.edge, code: 0, output: "ip=2001:db8::9\nloc=SG\n\n200 0.125")
+    let edge = NetworkProbe.parse(
+      .edge, code: 0, status: 200, seconds: 0.125, trace: "ip=2001:db8::9\nloc=SG\n")
     let samples = [
       edge, NetworkReading(site: .google, milliseconds: 600),
       NetworkReading(site: .chat, milliseconds: 200), NetworkReading(site: .github, timedOut: true),
@@ -136,7 +134,7 @@ final class NetworkLifecycleTests: XCTestCase {
     await queue.complete(0, ms: 150)
     try await waitUntil { !controller.isRefreshing }
     controller.setVisible(false)
-    now.addTimeInterval(29)
+    now.addTimeInterval(59)
     controller.setVisible(true)
     XCTAssertFalse(controller.isRefreshing)
     controller.setVisible(false)
@@ -183,8 +181,10 @@ final class NetworkLifecycleTests: XCTestCase {
 
   func testEarlyExitChangesHideOldIPAndDoNotMixMeasurements() async throws {
     let queue = SampleQueue()
-    let old = NetworkProbe.parse(.edge, code: 0, output: "ip=203.0.113.42\nloc=SG\n\n200 0.100")
-    let new = NetworkProbe.parse(.edge, code: 0, output: "ip=203.0.113.43\nloc=JP\n\n200 0.125")
+    let old = NetworkProbe.parse(
+      .edge, code: 0, status: 200, seconds: 0.100, trace: "ip=203.0.113.42\nloc=SG\n")
+    let new = NetworkProbe.parse(
+      .edge, code: 0, status: 200, seconds: 0.125, trace: "ip=203.0.113.43\nloc=JP\n")
     let controller = NetworkStatusController(
       snapshot: NetworkSnapshot(
         route: .direct,
@@ -224,5 +224,117 @@ final class NetworkLifecycleTests: XCTestCase {
     XCTAssertEqual(controller.snapshot?.route, .unavailable)
     XCTAssertFalse(controller.isRefreshing)
     controller.setVisible(false)
+  }
+}
+
+private actor ProbeCounts {
+  var shared = 0
+  var addresses = 0
+  var manual = 0
+  func samples(_ route: NetworkRoute, at date: Date) -> NetworkSnapshot {
+    shared += 1
+    return NetworkSnapshot(
+      route: route,
+      samples: NetworkSite.allCases.map {
+        NetworkReading(site: $0, milliseconds: 111)
+      }, date: date, sharedLine: "fixture", sharedRegion: "SG")
+  }
+  func trace() -> NetworkExit? {
+    addresses += 1
+    return NetworkExit(trace: "ip=192.0.2.1\nloc=SG")
+  }
+  func measure(_ route: NetworkRoute) -> NetworkSnapshot {
+    manual += 1
+    return NetworkSnapshot(
+      route: route,
+      samples: NetworkSite.allCases.map {
+        NetworkReading(site: $0, milliseconds: 222)
+      })
+  }
+  var totals: [Int] { [shared, addresses, manual] }
+}
+
+extension NetworkLifecycleTests {
+  func testOneHundredOpensReuseGuardAndOnlyRequestOneTrace() async throws {
+    let counts = ProbeCounts()
+    let route = NetworkRoute.proxy(socks: false, authority: "127.0.0.1:7890")
+    let controller = NetworkStatusController(
+      route: { route }, shared: { path, date, _, _ in await counts.samples(path, at: date) },
+      trace: { _ in await counts.trace() }, conservePower: { false },
+      measure: { path, _ in await counts.measure(path) })
+    controller.setBackgroundEnabled(true)
+    try await waitUntil { controller.snapshot?.median == 111 }
+    XCTAssertEqual(controller.snapshot?.region, "SG")
+    XCTAssertNil(controller.snapshot?.exit)
+    for _ in 0..<100 {
+      controller.setVisible(true)
+      XCTAssertEqual(controller.snapshot?.median, 111)
+      try await waitUntil { !controller.isRefreshing }
+      XCTAssertEqual(controller.snapshot?.exit?.address, "192.0.2.1")
+      controller.setVisible(false)
+    }
+    let automatic = await counts.totals
+    XCTAssertEqual(automatic, [2, 1, 0])
+    controller.setVisible(true)
+    controller.refresh()
+    controller.refresh()
+    try await waitUntil { controller.snapshot?.median == 222 }
+    let clicked = await counts.totals
+    XCTAssertEqual(clicked, [2, 1, 1])
+    controller.setSleeping(true)
+    XCTAssertNil(controller.snapshot)
+    controller.refresh()
+    XCTAssertFalse(controller.isRefreshing)
+    controller.setVisible(false)
+    controller.setSleeping(false)
+    try await waitUntil { controller.snapshot?.median == 111 }
+    controller.setBackgroundEnabled(false)
+    let restored = await counts.totals
+    XCTAssertEqual(restored, [3, 1, 1])
+  }
+
+  func testEnergyAndFailureCadence() {
+    XCTAssertEqual(
+      [0, 1, 2, 3, 4].map { NetworkStatusController.interval(idle: false, failures: $0) },
+      [60, 120, 240, 300, 300])
+    XCTAssertEqual(NetworkStatusController.interval(idle: true, failures: 0), 300)
+  }
+
+  func testSharedSamplesExcludeOldRouteErrorsAndStaleData() throws {
+    typealias Status = SharedNetworkStatus.Status
+    let now = Date(timeIntervalSince1970: 1_000)
+    let path = NetworkRoute.proxy(socks: false, authority: "127.0.0.1:7890")
+    let readings: [String: Status.Reading] = [
+      "Cloudflare": .init(
+        at: 995, sample: .init(target: "Cloudflare", error: 0, code: 204, first: 150)),
+      "Google": .init(at: 960, sample: .init(target: "Google", error: 0, code: 204, first: 200)),
+      "YouTube": .init(at: 990, sample: .init(target: "YouTube", error: 28, code: 204, first: 999)),
+      "GitHub": .init(at: 950, sample: .init(target: "GitHub", error: 0, code: 200, first: 650)),
+      "ChatGPT": .init(at: 880, sample: .init(target: "ChatGPT", error: 0, code: 200, first: 700)),
+      "Antigravity": .init(
+        at: 986, sample: .init(target: "Google", error: 0, code: 204, first: 888)),
+    ]
+    func sample(
+      _ session: String = "监测中", idle: Bool = false, timestamp: Double = 996,
+      since: Date? = nil, change: Double = 700, pause: Double = 0
+    ) -> NetworkSnapshot? {
+      let status = Status(
+        timestamp: timestamp, session: session, global: true, label: "line",
+        region: "SG", lastChange: change, pauseUntil: pause, readings: readings)
+      return SharedNetworkStatus.snapshot(status, route: path, now: now, idle: idle, since: since)
+    }
+    let live = try XCTUnwrap(sample())
+    XCTAssertEqual(live.median, 200)
+    XCTAssertEqual(live.samples.compactMap(\.milliseconds), [150, 200, 650])
+    XCTAssertTrue(live.samples[2].timedOut)
+    XCTAssertEqual(sample(idle: true)?.median, 425)
+    XCTAssertNil(sample("暂停"))
+    XCTAssertNil(sample(timestamp: 900))
+    XCTAssertNil(sample(change: 989))
+    XCTAssertNil(sample(since: now))
+    XCTAssertNil(sample(pause: 1100))
+    let details = NetworkPresentation(snapshot: live, locale: .current, refreshing: true).details
+    XCTAssertTrue(details.contains("GitHub"))
+    XCTAssertTrue(details.contains("650 ms"))
   }
 }

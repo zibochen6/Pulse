@@ -36,6 +36,14 @@ derived from the dashboard task key, `title`, `completed`, and `source`
 `protocolMismatch` and `storageUnavailable`. Receipts use `applied`,
 `conflict`, `expired`, `unsafeDelete` or `invalid`.
 
+## Change notifications
+
+Watch the validated channel directory for atomic replacements, coalesce bursts
+and rebind after directory replacement. Release the watch on disconnect or vault
+change. Schedule expiry from the 12-second heartbeat and refresh on wake, day
+change and a low-frequency fallback. Check file ownership and bytes even when
+reusing a decoded client document.
+
 ## Consistency checks
 
 - Revalidate task identity, date, title and completion against the current

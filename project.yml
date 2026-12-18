@@ -18,6 +18,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.zibochen.Pulse
+        SWIFT_OBJC_BRIDGING_HEADER: Pulse/Features/Network/PulseNetwork.h
+        OTHER_LDFLAGS: "$(inherited) -lcurl"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Pulse
         INFOPLIST_KEY_LSUIElement: YES

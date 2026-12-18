@@ -36,7 +36,7 @@ enum PopoverHoverState: Equatable {
 final class PopoverHoverController {
   private let openingNanoseconds: UInt64
   private let closeDelayNanoseconds: UInt64
-  private let reconciliationNanoseconds: UInt64
+  private let reconciliationNanoseconds: UInt64?
   private let pointerPresence: @MainActor () -> PopoverPointerPresence
   private let close: @MainActor () -> Void
   private var overStatusButton = false
@@ -54,7 +54,7 @@ final class PopoverHoverController {
   init(
     openingNanoseconds: UInt64 = 300_000_000,
     closeDelayNanoseconds: UInt64 = 180_000_000,
-    reconciliationNanoseconds: UInt64 = 50_000_000,
+    reconciliationNanoseconds: UInt64? = nil,
     pointerPresence: @escaping @MainActor () -> PopoverPointerPresence,
     close: @escaping @MainActor () -> Void
   ) {
@@ -186,7 +186,9 @@ final class PopoverHoverController {
     reconciliationTask = Task { [weak self, reconciliationNanoseconds] in
       while !Task.isCancelled {
         do {
-          try await Task.sleep(nanoseconds: reconciliationNanoseconds)
+          // Entry and exit events remain immediate. This only repairs missed events.
+          let delay: UInt64 = self?.state == .interactive ? 250_000_000 : 50_000_000
+          try await Task.sleep(nanoseconds: reconciliationNanoseconds ?? delay)
         } catch {
           return
         }

@@ -222,6 +222,14 @@ struct SettingsView: View {
             "Show Pulse name in menu bar", detail: "Display the name beside your Codex usage.",
             binding: Binding(
               get: { config.showMenuBarLabel }, set: { config.setShowMenuBarLabel($0) }))
+          Divider()
+          preferenceRow(
+            "Background network checks",
+            detail:
+              "Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available.",
+            binding: Binding(
+              get: { config.backgroundNetworkChecks },
+              set: { config.setBackgroundNetworkChecks($0) }))
         }
       }
       Text("Appearance, language and reduced motion follow your Mac’s settings.")

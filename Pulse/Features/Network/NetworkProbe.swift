@@ -62,7 +62,9 @@ enum NetworkRoute: Equatable, Sendable {
   }
 
   static func resolve(_ entry: [String: Any], configured: Bool) -> Self {
-    guard let type = entry[kCFProxyTypeKey as String] as? String else { return .unavailable }
+    guard entry[kCFProxyUsernameKey as String] == nil, entry[kCFProxyPasswordKey as String] == nil,
+      let type = entry[kCFProxyTypeKey as String] as? String
+    else { return .unavailable }
     if type == kCFProxyTypeNone as String { return configured ? .unavailable : .direct }
     let socks = type == kCFProxyTypeSOCKS as String
     guard socks || type == kCFProxyTypeHTTPS as String || type == kCFProxyTypeHTTP as String,
@@ -119,12 +121,16 @@ struct NetworkReading: Equatable, Sendable {
   var milliseconds: Int?
   var exit: NetworkExit?
   var timedOut = false
+  var sampledAt: Date?
 }
 
 struct NetworkSnapshot: Equatable, Sendable {
   let route: NetworkRoute
-  let samples: [NetworkReading]
+  var samples: [NetworkReading]
   var date = Date()
+  var sharedLine: String?
+  var sharedRegion: String?
+  var region: String? { exit?.region ?? sharedRegion }
   var exit: NetworkExit? { samples.first { $0.site == .edge }?.exit }
   var median: Int? {
     let values = samples.compactMap(\.milliseconds).sorted()
@@ -134,76 +140,82 @@ struct NetworkSnapshot: Equatable, Sendable {
   }
 }
 
+// All mutations and reads run on one utility queue. The cancellation hook only
+// sets an atomic flag and wakes the blocked multi handle. No child processes.
+private final class NetworkBatch: @unchecked Sendable {
+  let handle: OpaquePointer
+  init?() {
+    guard let handle = pn_create() else { return nil }
+    self.handle = handle
+  }
+  deinit { pn_destroy(handle) }
+
+  func readings(_ sites: [NetworkSite], proxy: String) -> AsyncStream<NetworkReading> {
+    AsyncStream { stream in
+      stream.onTermination = { [self] reason in
+        if case .cancelled = reason { pn_cancel(handle) }
+      }
+      DispatchQueue.global(qos: .utility).async { [self] in
+        defer { stream.finish() }
+        for (index, site) in sites.enumerated() {
+          if !pn_add(handle, Int32(index), site.endpoint, proxy, site == .edge) {
+            stream.yield(NetworkReading(site: site))
+          }
+        }
+        var result = PNResult()
+        while pn_next(handle, &result) {
+          let site = sites[Int(result.index)]
+          let trace =
+            site == .edge
+            ? String(
+              decoding: UnsafeRawBufferPointer(start: result.body, count: result.length),
+              as: UTF8.self) : ""
+          stream.yield(
+            NetworkProbe.parse(
+              site, code: result.code, status: result.status,
+              seconds: result.seconds, trace: trace))
+        }
+      }
+    }
+  }
+}
+
 struct NetworkProbe: Sendable {
   typealias OnExit = @MainActor @Sendable (NetworkReading) -> Void
+
   static func measure(_ route: NetworkRoute, onExit: @escaping OnExit = { _ in }) async
     -> NetworkSnapshot
   {
-    guard let proxy = route.curlProxy else { return NetworkSnapshot(route: route, samples: []) }
-    let readings = await withTaskGroup(of: NetworkReading.self) { group in
-      for site in NetworkSite.allCases {
-        group.addTask { await request(site, proxy: proxy) }
-      }
-      var results = [NetworkSite: NetworkReading]()
-      for await reading in group {
-        results[reading.site] = reading
-        if reading.exit != nil, !Task.isCancelled { await onExit(reading) }
-      }
-      return NetworkSite.allCases.compactMap { results[$0] }
-    }
-    return NetworkSnapshot(route: route, samples: readings)
+    await run(route, sites: NetworkSite.allCases, onExit: onExit)
   }
 
-  static func arguments(_ site: NetworkSite, proxy: String) -> [String] {
-    // Ignore .curlrc, proxy environment variables, bypass lists and redirects.
-    var args = [
-      "-q", "--silent", "--proxy", proxy, "--noproxy", "", "--proto", "=https",
-      "--connect-timeout", "5", "--max-time", "7", "--write-out",
-      "\n%{http_code} %{time_starttransfer}",
-    ]
-    if site == .edge {
-      args += ["--max-filesize", "4096"]
-    } else {
-      args += ["--head", "--output", "/dev/null"]
-    }
-    return args + [site.endpoint]
+  static func trace(_ route: NetworkRoute) async -> NetworkExit? {
+    await run(route, sites: [.edge], onExit: { _ in }).exit
   }
 
-  private static func request(_ site: NetworkSite, proxy: String) async -> NetworkReading {
-    let failure = NetworkReading(site: site)
-    guard !Task.isCancelled else { return failure }
-    let process = Process()
-    let pipe = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-    process.arguments = arguments(site, proxy: proxy)
-    process.environment = ["LC_ALL": "C", "PATH": "/usr/bin:/bin"]
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = pipe
-    process.standardError = FileHandle.nullDevice
-    do {
-      try process.run()
-      // Output is bounded to a short trace plus two numeric fields. Never log the body.
-      while process.isRunning {
-        try await Task.sleep(for: .milliseconds(80))
-      }
-      try Task.checkCancellation()
-      let output = try pipe.fileHandleForReading.readToEnd() ?? Data()
-      return parse(
-        site, code: process.terminationStatus, output: String(decoding: output, as: UTF8.self))
-    } catch {
-      if process.isRunning { process.terminate() }
-      return failure
+  private static func run(
+    _ route: NetworkRoute, sites: [NetworkSite],
+    onExit: @escaping OnExit
+  ) async -> NetworkSnapshot {
+    guard !Task.isCancelled, let proxy = route.curlProxy, let batch = NetworkBatch() else {
+      return NetworkSnapshot(route: route, samples: [])
     }
+    var results = [NetworkSite: NetworkReading]()
+    for await reading in batch.readings(sites, proxy: proxy) {
+      results[reading.site] = reading
+      if reading.exit != nil, !Task.isCancelled { await onExit(reading) }
+    }
+    return NetworkSnapshot(
+      route: route, samples: sites.map { results[$0] ?? NetworkReading(site: $0) })
   }
 
-  static func parse(_ site: NetworkSite, code: Int32, output: String) -> NetworkReading {
+  static func parse(
+    _ site: NetworkSite, code: Int32, status: Int, seconds: Double,
+    trace: String = ""
+  ) -> NetworkReading {
     let failure = NetworkReading(site: site, timedOut: code == 28)
-    guard code == 0, let split = output.lastIndex(of: "\n") else { return failure }
-    let fields = output[split...].split(whereSeparator: \.isWhitespace)
-    guard fields.count == 2, let status = Int(fields[0]), site.accepts(status),
-      let seconds = Double(fields[1]), seconds > 0, seconds <= 60
-    else { return failure }
-    let exit = site == .edge ? NetworkExit(trace: String(output[..<split])) : nil
+    guard code == 0, site.accepts(status), seconds > 0, seconds <= 60 else { return failure }
+    let exit = site == .edge ? NetworkExit(trace: trace) : nil
     if site == .edge && exit == nil { return failure }
     return NetworkReading(
       site: site, milliseconds: max(1, Int((seconds * 1000).rounded())), exit: exit)

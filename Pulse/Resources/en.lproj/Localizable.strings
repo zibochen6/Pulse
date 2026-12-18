@@ -455,3 +455,8 @@
 "Fewer than three valid responses" = "Fewer than three valid responses";
 "Updated at %@" = "Updated at %@";
 "Click to check again" = "Click to check again";
+
+"Background network checks" = "Background network checks";
+"Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available." = "Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available.";
+"Measured by Pulse" = "Measured by Pulse";
+"Recent Longmao Guard samples" = "Recent Longmao Guard samples";

@@ -119,6 +119,26 @@ final class AntigravityUsageTests: XCTestCase {
     XCTAssertEqual(snapshot.quotaWindows.first?.remainingPercent, 71)
   }
 
+  func testVersionGateIsReusedOnlyUntilTheExecutableChanges() async throws {
+    let fixture = try makeCLI("""
+      if [ "$1" = --version ]; then
+        echo check >> "$PULSE_TEST_ROOT/checks"
+        echo 1.1.11
+      fi
+      """)
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    for _ in 0..<2 { _ = try await fixture.transport.readUsage() }
+    let checks = try String(contentsOf: fixture.root.appendingPathComponent("checks"), encoding: .utf8)
+    XCTAssertEqual(checks, "check\n")
+    let binary = fixture.root.appendingPathComponent(".local/bin/agy")
+    try Data("#!/bin/sh\necho 1.1.10\n".utf8).write(to: binary, options: .atomic)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+    do {
+      _ = try await fixture.transport.readUsage()
+      XCTFail("A replaced binary must pass its own version gate")
+    } catch { XCTAssertEqual(error as? AntigravityUsageError, .unsupportedCLI) }
+  }
+
   func testTransportDoesNotRunUsageOnAnOldCLI() async throws {
     let fixture = try makeCLI(
       """

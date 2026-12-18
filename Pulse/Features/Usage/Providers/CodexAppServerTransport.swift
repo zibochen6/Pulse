@@ -180,17 +180,36 @@ enum CodexBinaryLocator {
     home: String = NSHomeDirectory(),
     fileManager: FileManager = .default
   ) -> String? {
-    candidates(environment: environment, home: home, fileManager: fileManager)
-      .first(where: { fileManager.isExecutableFile(atPath: $0) })
+    // Avoid scanning nvm and PATH on every refresh when an app bundle is available.
+    let preferred = primaryCandidates(environment: environment, home: home)
+    if let override = preferred.override {
+      return fileManager.isExecutableFile(atPath: override) ? override : nil
+    }
+    if let binary = preferred.paths.first(where: fileManager.isExecutableFile(atPath:)) {
+      return binary
+    }
+    return fallbackCandidates(environment: environment, home: home, fileManager: fileManager)
+      .first(where: fileManager.isExecutableFile(atPath:))
   }
 
   static func candidates(
     environment: [String: String], home: String, fileManager: FileManager = .default
   ) -> [String] {
+    let preferred = primaryCandidates(environment: environment, home: home)
+    if let override = preferred.override { return [override] }
+    let fallback = fallbackCandidates(
+      environment: environment, home: home, fileManager: fileManager)
+    var seen = Set<String>()
+    return (preferred.paths + fallback).filter { seen.insert($0).inserted }
+  }
+
+  private static func primaryCandidates(environment: [String: String], home: String)
+    -> (override: String?, paths: [String])
+  {
     if let override = environment["CODEX_BIN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
       !override.isEmpty
     {
-      return [(override as NSString).expandingTildeInPath]
+      return ((override as NSString).expandingTildeInPath, [])
     }
     let appRoots = [
       "/Applications/ChatGPT.app", "\(home)/Applications/ChatGPT.app",
@@ -207,12 +226,17 @@ enum CodexBinaryLocator {
       paths.append("\(root)/Contents/Resources/codex")
     }
     paths += ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", "\(home)/.local/bin/codex"]
-    paths += nvmCandidates(home: home, fileManager: fileManager)
+    return (nil, paths.map { ($0 as NSString).standardizingPath })
+  }
+
+  private static func fallbackCandidates(
+    environment: [String: String], home: String, fileManager: FileManager
+  ) -> [String] {
+    var paths = nvmCandidates(home: home, fileManager: fileManager)
     for directory in (environment["PATH"] ?? "").split(separator: ":") {
       paths.append("\(directory)/codex")
     }
-    var seen = Set<String>()
-    return paths.map { ($0 as NSString).standardizingPath }.filter { seen.insert($0).inserted }
+    return paths.map { ($0 as NSString).standardizingPath }
   }
 
   private static func nvmCandidates(home: String, fileManager: FileManager) -> [String] {
