@@ -39,16 +39,32 @@ struct NetworkPresentation {
     guard let snapshot else { return title }
     var rows = [title]
     if let exit { rows.append(PulseLocalization.format("Public IP   %@", exit.address)) }
-    switch snapshot.route {
-    case .unavailable:
-      rows.append(PulseLocalization.string("Could not verify a single system route."))
-    case .direct: rows.append(PulseLocalization.string("Direct connection"))
-    case .proxy(_, let address): rows.append(PulseLocalization.format("System proxy   %@", address))
+    if let tunnel = snapshot.tunnel {
+      rows.append("Clash TUN   " + tunnel.provider + " · " + tunnel.node)
+      rows.append(PulseLocalization.format("Stable nodes   %lld/%lld", tunnel.ready, tunnel.total))
+      rows.append(PulseLocalization.format("Switches today   %lld", tunnel.switches))
+      if let since = snapshot.tunnelSince {
+        rows.append(PulseLocalization.format(
+          "Selected since   %@", since.formatted(date: .abbreviated, time: .shortened)))
+      }
+      switch tunnel.state {
+      case "failed": rows.append(PulseLocalization.string("No healthy replacement confirmed"))
+      case "checking": rows.append(PulseLocalization.string("Rechecking this route"))
+      case "empty": rows.append(PulseLocalization.string("No eligible subscriptions"))
+      default: break
+      }
+    } else {
+      switch snapshot.route {
+      case .unavailable:
+        rows.append(PulseLocalization.string("Could not verify a single system route."))
+      case .direct: rows.append(PulseLocalization.string("No system proxy"))
+      case .proxy(_, let address):
+        rows.append(PulseLocalization.format("System proxy   %@", address))
+      }
     }
     if !snapshot.samples.isEmpty {
-      rows.append(
-        PulseLocalization.string(
-          snapshot.sharedLine == nil ? "Measured by Pulse" : "Recent Longmao Guard samples"))
+      let source = snapshot.sharedLine == nil ? "Measured by Pulse" : "Recent Longmao Guard samples"
+      rows.append(PulseLocalization.string(snapshot.tunnel == nil ? source : "Recent TUN checks"))
     }
     if refreshing {
       rows.append(PulseLocalization.string("Checking network…"))

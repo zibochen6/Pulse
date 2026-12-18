@@ -130,6 +130,8 @@ struct NetworkSnapshot: Equatable, Sendable {
   var date = Date()
   var sharedLine: String?
   var sharedRegion: String?
+  var tunnel: TunnelSummary?
+  var tunnelSince: Date?
   var region: String? { exit?.region ?? sharedRegion }
   var exit: NetworkExit? { samples.first { $0.site == .edge }?.exit }
   var median: Int? {

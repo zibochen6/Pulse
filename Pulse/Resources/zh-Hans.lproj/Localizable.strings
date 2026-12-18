@@ -460,3 +460,12 @@
 "Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available." = "活跃时约每分钟检测一次，空闲时降低频率。优先复用龙猫守护近期的测速结果。";
 "Measured by Pulse" = "由 Pulse 实测";
 "Recent Longmao Guard samples" = "龙猫守护近期测速";
+
+"No system proxy" = "未设置系统代理";
+"Stable nodes   %lld/%lld" = "近期稳定节点   %lld/%lld";
+"Switches today   %lld" = "今日自动切换   %lld 次";
+"Selected since   %@" = "当前节点选于   %@";
+"No healthy replacement confirmed" = "暂未确认可用备用线路";
+"Rechecking this route" = "正在复测当前线路";
+"No eligible subscriptions" = "没有符合条件的订阅";
+"Recent TUN checks" = "复用近期线路检测";

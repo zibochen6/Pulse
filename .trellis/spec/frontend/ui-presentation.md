@@ -164,3 +164,8 @@ On route changes or wake, discard the exit and reject responses from the prior
 generation. Do not log or persist addresses, or display the IP outside the tooltip.
 Cloudflare reports the observed exit. Use at least three valid first-byte samples
 for the median. Never fall back to direct requests when a configured proxy fails.
+
+With no system proxy, accept the optional local TUN report only from private,
+owner-only storage with a fresh timestamp, a live process, an active tunnel
+interface and a running Clash Verge app. Treat a missing report as unknown.
+Use the existing measurement fallback and never read subscription configuration.

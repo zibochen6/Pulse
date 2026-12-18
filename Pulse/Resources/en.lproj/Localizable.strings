@@ -460,3 +460,12 @@
 "Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available." = "Check about once a minute, less often when idle. Reuse recent Longmao Guard results when available.";
 "Measured by Pulse" = "Measured by Pulse";
 "Recent Longmao Guard samples" = "Recent Longmao Guard samples";
+
+"No system proxy" = "No system proxy";
+"Stable nodes   %lld/%lld" = "Stable nodes   %lld/%lld";
+"Switches today   %lld" = "Switches today   %lld";
+"Selected since   %@" = "Selected since   %@";
+"No healthy replacement confirmed" = "No healthy replacement confirmed";
+"Rechecking this route" = "Rechecking this route";
+"No eligible subscriptions" = "No eligible subscriptions";
+"Recent TUN checks" = "Recent TUN checks";

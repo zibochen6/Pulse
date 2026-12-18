@@ -5,6 +5,22 @@ import XCTest
 @testable import Pulse
 
 final class NetworkStatusTests: XCTestCase {
+  func testTunnelSummaryValidationAndPresentation() throws {
+    func summary(_ name: String, ready: Int = 4) -> TunnelSummary {
+      TunnelSummary(provider: "Fixture", node: name, state: "ok", device: "utun12",
+        total: 9, ready: ready, switches: 1, pid: 2000)
+    }
+    XCTAssertFalse(summary("https://example.org").valid)
+    XCTAssertFalse(summary("Line\nBad").valid)
+    XCTAssertFalse(summary("Line", ready: 10).valid)
+    let valid = summary("Tokyo 02")
+    XCTAssertTrue(valid.valid)
+    let snapshot = NetworkSnapshot(route: .direct, samples: [], tunnel: valid)
+    let details = NetworkPresentation(snapshot: snapshot, locale: .current).details
+    XCTAssertTrue(details.contains("Clash TUN   Fixture · Tokyo 02"))
+    XCTAssertTrue(details.contains("4/9"))
+  }
+
   func testPublicTraceRequiresUnambiguousAddressAndCountry() {
     XCTAssertEqual(NetworkExit(trace: "ip=203.0.113.42\nloc=SG\n")?.region, "SG")
     XCTAssertEqual(NetworkExit(trace: "loc=JP\r\nip=2001:db8::5\r\n")?.address, "2001:db8::5")

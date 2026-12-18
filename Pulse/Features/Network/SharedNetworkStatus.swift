@@ -2,6 +2,23 @@ import AppKit
 import Darwin
 import Foundation
 
+struct TunnelSummary: Decodable, Equatable, Sendable {
+  let provider, node, state, device: String
+  let total, ready, switches: Int
+  let pid: Int32
+
+  var valid: Bool {
+    pid > 1 && device.hasPrefix("utun") && (5...12).contains(device.count)
+      && device.dropFirst(4).allSatisfy { $0.isASCII && $0.isNumber }
+      && (0...10000).contains(total) && (0...total).contains(ready)
+      && (0...10000).contains(switches) && ["ok", "checking", "failed", "empty"].contains(state)
+      && [provider, node].allSatisfy { value in
+        (1...80).contains(value.count) && !value.contains("://")
+          && value.rangeOfCharacter(from: .controlCharacters) == nil
+      }
+  }
+}
+
 /// Optional read-only input. Neither subscriptions nor proxy settings are opened here.
 enum SharedNetworkStatus {
   struct Audit: Decodable {
@@ -31,9 +48,12 @@ enum SharedNetworkStatus {
   static func load(_ route: NetworkRoute, now: Date, idle: Bool, since: Date?) async
     -> NetworkSnapshot?
   {
-    guard route == .proxy(socks: false, authority: "127.0.0.1:7890") else { return nil }
+    let tunnel = route == .direct
+    guard tunnel || route == .proxy(socks: false, authority: "127.0.0.1:7890") else { return nil }
     let folder = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Application Support/LongmaoGuard", isDirectory: true)
+      .appendingPathComponent(
+        tunnel ? ".local/share/verge-overseas/v2" : "Library/Application Support/LongmaoGuard",
+        isDirectory: true)
     let directory = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
     guard directory >= 0 else { return nil }
     defer { close(directory) }
@@ -52,6 +72,28 @@ enum SharedNetworkStatus {
         let data = try? file.read(upToCount: 32768), data.count == attr.st_size
       else { return nil }
       return try? JSONDecoder().decode(type, from: data)
+    }
+    if tunnel {
+      struct Monitor: Decodable {
+        let summary: TunnelSummary
+        let status: Status
+        init(from decoder: Decoder) throws {
+          summary = try TunnelSummary(from: decoder)
+          status = try Status(from: decoder)
+        }
+      }
+      guard let monitor = read("status.json", Monitor.self), monitor.summary.valid,
+        kill(monitor.summary.pid, 0) == 0, if_nametoindex(monitor.summary.device) != 0,
+        !NSRunningApplication.runningApplications(
+          withBundleIdentifier: "io.github.clash-verge-rev.clash-verge-rev"
+        ).isEmpty,
+        var result = snapshot(monitor.status, route: route, now: now, idle: idle, since: since)
+      else { return nil }
+      result.tunnel = monitor.summary
+      if let since = monitor.status.lastChange, since > 0, since <= monitor.status.timestamp {
+        result.tunnelSince = Date(timeIntervalSince1970: since)
+      }
+      return result
     }
     guard let audit = read("audit.json", Audit.self), audit.owner == "龙猫云",
       audit.listener, audit.networkReady, audit.global,
