@@ -168,4 +168,11 @@ for the median. Never fall back to direct requests when a configured proxy fails
 With no system proxy, accept the optional local TUN report only from private,
 owner-only storage with a fresh timestamp, a live process, an active tunnel
 interface and a running Clash Verge app. Treat a missing report as unknown.
-Use the existing measurement fallback and never read subscription configuration.
+In default read-only mode, use the existing measurement fallback and never read subscription configuration.
+
+In the explicitly enabled integratedRouteMonitor mode, the same controller owns
+the six-site probe and right-click actions. Keep route history anonymous and
+notifications opt-in. Only touch the existing OVERSEAS_V2 selector while Clash
+Verge owns a live rule-mode TUN with no system proxy. Recheck ownership before
+writes. Never start a tunnel or drive a client through simulated UI input.
+Longmao node changes remain manual. Sleep, pause and cancellation stop checks.

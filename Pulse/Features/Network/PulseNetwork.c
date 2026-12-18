@@ -105,3 +105,48 @@ bool pn_next(PNCurlBatch *batch, PNResult *result) {
   }
   return false;
 }
+
+// Only for a local Unix-domain controller. Never inherit an HTTP proxy, follow
+// redirects or fall back to a TCP connection if the socket is unavailable.
+struct LocalReply { char *data; size_t capacity, used; };
+static size_t local_write(char *data, size_t size, size_t count, void *opaque) {
+  struct LocalReply *reply = opaque;
+  if (!size || count > (reply->capacity - reply->used) / size) return 0;
+  memcpy(reply->data + reply->used, data, size * count);
+  reply->used += size * count;
+  return size * count;
+}
+
+long pn_local_request(const char *socket, const char *path, const char *method,
+                      const char *payload, char *response, size_t capacity, size_t *length) {
+  pthread_once(&once, initialize);
+  if (initialized != CURLE_OK) return 0;
+  CURL *handle = curl_easy_init();
+  if (!handle) return 0;
+  long status = 0;
+  struct LocalReply reply = { response, capacity, 0 };
+  struct curl_slist *headers = curl_slist_append(NULL, "Content-Type: application/json");
+#define SET(key, value) if (curl_easy_setopt(handle, key, value) != CURLE_OK) goto done
+  SET(CURLOPT_UNIX_SOCKET_PATH, socket);
+  SET(CURLOPT_PROXY, "");
+  SET(CURLOPT_URL, "http://localhost/");
+  SET(CURLOPT_REQUEST_TARGET, path);
+  SET(CURLOPT_NOSIGNAL, 1L);
+  SET(CURLOPT_TIMEOUT_MS, 5500L);
+  SET(CURLOPT_CONNECTTIMEOUT_MS, 500L);
+  SET(CURLOPT_WRITEFUNCTION, local_write);
+  SET(CURLOPT_WRITEDATA, &reply);
+  if (payload && *payload) {
+    SET(CURLOPT_HTTPHEADER, headers);
+    SET(CURLOPT_POSTFIELDS, payload);
+  }
+  SET(CURLOPT_CUSTOMREQUEST, method);
+  if (curl_easy_perform(handle) == CURLE_OK)
+    curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
+done:
+#undef SET
+  *length = reply.used;
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(handle);
+  return status;
+}

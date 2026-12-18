@@ -7,7 +7,8 @@ import XCTest
 final class NetworkStatusTests: XCTestCase {
   func testTunnelSummaryValidationAndPresentation() throws {
     func summary(_ name: String, ready: Int = 4) -> TunnelSummary {
-      TunnelSummary(provider: "Fixture", node: name, state: "ok", device: "utun12",
+      TunnelSummary(
+        provider: "Fixture", node: name, state: "ok", device: "utun12",
         total: 9, ready: ready, switches: 1, pid: 2000)
     }
     XCTAssertFalse(summary("https://example.org").valid)
@@ -352,5 +353,105 @@ extension NetworkLifecycleTests {
     let details = NetworkPresentation(snapshot: live, locale: .current, refreshing: true).details
     XCTAssertTrue(details.contains("GitHub"))
     XCTAssertTrue(details.contains("650 ms"))
+  }
+}
+
+extension NetworkStatusTests {
+  func testIndependentFailureConfirmationAndRecovery() {
+    func sample(_ failures: Set<NetworkSite>, region: String = "SG") -> NetworkSnapshot {
+      let samples = NetworkSite.allCases.map {
+        NetworkReading(site: $0, milliseconds: failures.contains($0) ? nil : 250)
+      }
+      return NetworkSnapshot(route: .direct, samples: samples, sharedRegion: region)
+    }
+    var health = RouteHealth()
+    for _ in 0..<5 { health.observe(sample([.google, .video, .gravity])) }
+    XCTAssertFalse(health.confirmed)
+    health.observe(sample([.chat, .github]))
+    XCTAssertTrue(health.recheck)
+    health.observe(sample([.chat, .github]))
+    XCTAssertTrue(health.confirmed)
+    health.observe(sample([]))
+    XCTAssertFalse(health.confirmed)
+    for _ in 0..<2 { health.observe(sample([.chat])) }
+    XCTAssertFalse(health.confirmed)
+    health.observe(sample([.chat]))
+    XCTAssertTrue(health.confirmed)
+    for _ in 0..<2 { health.observe(sample([], region: "HK")) }
+    XCTAssertEqual(health.excluded, 2)
+    XCTAssertTrue(health.confirmed)
+  }
+
+  func testStabilityAndManualHold() {
+    var stable = NodeStats()
+    var unstable = NodeStats()
+    for i in 1...8 {
+      stable.add(200, now: i)
+      unstable.add(i == 3 ? 0 : (i == 8 ? 1500 : 50), now: i)
+    }
+    XCTAssertLessThan(stable.score, unstable.score)
+    XCTAssertTrue(stable.reliable(at: 9))
+    XCTAssertFalse(stable.reliable(at: 1810))
+    stable.add(0, now: 9)
+    stable.add(0, now: 10)
+    XCTAssertEqual(stable.hold, 1810)
+    XCTAssertEqual(RouteMonitor.protection(previous: "A", available: ["A", "B"], now: 100), 1000)
+    XCTAssertEqual(RouteMonitor.protection(previous: "A", available: ["B"], now: 100), 0)
+  }
+
+  func testManagedSubscriptionsAndRenaming() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(
+      at: folder.appendingPathComponent("profiles"), withIntermediateDirectories: true)
+    func write(_ file: String, _ data: String) throws {
+      try data.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
+    }
+    let patch =
+      #"{"proxy-providers":{"overseas":{"type":"inline","payload":[]}},"proxy-groups":[{"name":"海外低延迟","interrupt-exist-connections":false}]}"#
+    try write("profiles/Script.js", ManagedPool.prefix + patch + ManagedPool.suffix)
+    try write(
+      "profiles.yaml",
+      """
+      items:
+        - {uid: spent, type: remote, file: spent.yaml, extra: {total: 10, upload: 3, download: 7}}
+        - {uid: old, type: remote, file: old.yaml, extra: {expire: 99}}
+        - {uid: good, type: remote, file: active.yaml, extra: {expire: 200}}
+      """)
+    try write(
+      "profiles/active.yaml",
+      """
+      proxies:
+        - {name: 日本 01, type: ss, server: example.org, port: 1234}
+        - {name: 日本转香港, type: ss, server: example.org, port: 1235}
+        - {name: 美国 TW01, type: ss, server: example.org, port: 1236}
+      """)
+    let pool = try ManagedPool(root: folder, now: 100)
+    XCTAssertEqual(pool.keys.count, 1)
+    XCTAssertFalse(pool.unchanged(200))
+    try write(
+      "profiles/active.yaml", "proxies: [{name: JP02, type: ss, server: example.org, port: 1234}]")
+    let renamed = try ManagedPool(root: folder, now: 101)
+    XCTAssertEqual(pool.keys.values.first, renamed.keys.values.first)
+    XCTAssertTrue(try ManagedPool(root: folder, now: 201).keys.isEmpty)
+    try write("profiles/Script.js", "custom")
+    XCTAssertThrowsError(try ManagedPool(root: folder, now: 201))
+  }
+
+  func testHistoryExpiryAndTunnelExclusions() {
+    var history = RouteHistory()
+    history.add(
+      "abcde",
+      samples: [NetworkReading(site: .chat, milliseconds: 150), NetworkReading(site: .github)],
+      at: 1)
+    XCTAssertTrue(history.rows.first?.contains("50%") == true)
+    history.add("fghij", samples: [], at: 604802)
+    XCTAssertNil(history.entries["abcde"])
+    var tun: ProxyMap = ["device": "utun1", "route-exclude-address": ["127.0.0.0/8"]]
+    ManagedPool.protect(&tun)
+    ManagedPool.protect(&tun)
+    XCTAssertEqual(tun["device"] as? String, "utun1")
+    XCTAssertEqual(
+      tun["route-exclude-address"] as? [String], ["127.0.0.0/8"] + ManagedPool.exclusions)
   }
 }

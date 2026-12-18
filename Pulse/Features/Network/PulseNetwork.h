@@ -17,4 +17,5 @@ typedef struct {
   size_t length;
 } PNResult;
 bool pn_next(PNCurlBatch *batch, PNResult *result);
+long pn_local_request(const char *socket, const char *path, const char *method, const char *payload, char *response, size_t capacity, size_t *length);
 #endif

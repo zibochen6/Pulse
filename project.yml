@@ -7,9 +7,15 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "13.0"
+packages:
+  Yams:
+    url: https://github.com/jpsim/Yams.git
+    exactVersion: 6.0.2
 targets:
   Pulse:
     type: application
+    dependencies:
+      - package: Yams
     platform: macOS
     sources:
       - path: Pulse

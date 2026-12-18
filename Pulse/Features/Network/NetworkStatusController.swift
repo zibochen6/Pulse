@@ -1,12 +1,22 @@
+import AppKit
 import Combine
 import CoreGraphics
 import Foundation
 import SystemConfiguration
+import UserNotifications
 
 @MainActor
 final class NetworkStatusController: ObservableObject {
   @Published private(set) var snapshot: NetworkSnapshot?
   @Published private(set) var isRefreshing = false
+  private let monitor: RouteMonitor?
+  private var rotation: Task<Void, Never>?
+  private var termination: AnyCancellable?
+  private var recovery: Task<Void, Never>?
+  private var lastNotice: Date?
+  @Published private(set) var pausedUntil: Date?
+  @Published private(set) var noticesEnabled = false
+  var managed: Bool { monitor != nil }
   private let route: () -> NetworkRoute
   private let measure:
     @Sendable (NetworkRoute, @escaping NetworkProbe.OnExit) async -> NetworkSnapshot
@@ -32,6 +42,7 @@ final class NetworkStatusController: ObservableObject {
 
   init(
     snapshot: NetworkSnapshot? = nil,
+    monitor: RouteMonitor? = nil,
     route: @escaping () -> NetworkRoute = NetworkRoute.current,
     now: @escaping () -> Date = Date.init,
     shared: @escaping SharedReader = { _, _, _, _ in nil },
@@ -41,6 +52,11 @@ final class NetworkStatusController: ObservableObject {
       @escaping @Sendable (NetworkRoute, @escaping NetworkProbe.OnExit) async -> NetworkSnapshot =
       NetworkProbe.measure
   ) {
+    self.monitor = monitor
+    if monitor != nil {
+      noticesEnabled = UserDefaults.standard.bool(forKey: "routeNotifications")
+      pausedUntil = UserDefaults.standard.object(forKey: "routePausedUntil") as? Date
+    }
     self.snapshot = snapshot
     self.route = route
     self.now = now
@@ -76,6 +92,7 @@ final class NetworkStatusController: ObservableObject {
       SCDynamicStoreSetDispatchQueue(store, .main)
     else { return }
     self.store = store
+    if managed { observeClientExit() }
     changes = NotificationCenter.default.publisher(for: Self.pathChanged)
       .sink { [weak self] _ in self?.invalidate() }
   }
@@ -89,6 +106,7 @@ final class NetworkStatusController: ObservableObject {
   }
 
   func setSleeping(_ sleeping: Bool) {
+    if sleeping { recovery?.cancel() }
     self.sleeping = sleeping
     invalidate()
   }
@@ -115,6 +133,8 @@ final class NetworkStatusController: ObservableObject {
 
   private func cancel() {
     generation &+= 1
+    rotation?.cancel()
+    rotation = nil
     refreshTask?.cancel()
     refreshTask = nil
     timer.clear()
@@ -137,6 +157,15 @@ final class NetworkStatusController: ObservableObject {
 
   func refresh(force: Bool = true) {
     guard enabled, refreshTask == nil else { return }
+    if let end = pausedUntil {
+      if end > now() {
+        schedule(after: end.timeIntervalSince(now()))
+        return
+      }
+      pausedUntil = nil
+      lastStart = nil
+      UserDefaults.standard.removeObject(forKey: "routePausedUntil")
+    }
     let path = route()
     let start = now()
     let idle = !isVisible && conservePower()
@@ -146,14 +175,20 @@ final class NetworkStatusController: ObservableObject {
       lastStart = nil
       failures = 0
     }
-    let period = Self.interval(idle: idle, failures: failures)
+    let period =
+      snapshot?.monitor?.recheck == true ? 6 : Self.interval(idle: idle, failures: failures)
     let age = lastStart.map { start.timeIntervalSince($0) } ?? .infinity
     let cached = !force && snapshot != nil && age >= 0 && age < period
     // A node can change without a macOS path event. Recheck the local label on
     // reopen, but do not turn quick open/close cycles into network requests.
     let checkLine =
       isVisible && snapshot?.sharedLine != nil && (age >= 10 || !recentTrace(at: start))
-    if cached && !checkLine {
+    let localChange =
+      cached && managed && isVisible && path == RouteMonitor.localProxy
+      && snapshot?.monitor?.line
+        != RouteMonitor.longmaoLine().map { String($0.prefix(5)).uppercased() }
+    if localChange { snapshot = nil }
+    if cached && !checkLine && !localChange {
       schedule(after: period - age)
       return
     }
@@ -167,8 +202,10 @@ final class NetworkStatusController: ObservableObject {
     generation &+= 1
     let ticket = generation
     if isVisible { isRefreshing = true }
-    refreshTask = Task { [weak self, measure, trace, shared, invalidatedAt] in
-      let reused = force ? nil : await shared(path, start, idle, invalidatedAt)
+    rotation?.cancel()
+    refreshTask = Task { [weak self, measure, trace, shared, invalidatedAt, monitor] in
+      let target = await monitor?.prepare(path)
+      let reused = force || monitor != nil ? nil : await shared(path, start, idle, invalidatedAt)
       guard !Task.isCancelled, self?.generation == ticket else { return }
       if var result = reused, result.route == path {
         guard let self, self.route() == path else {
@@ -197,7 +234,7 @@ final class NetworkStatusController: ObservableObject {
         }
         self.finish(result, started: start, ticket: ticket)
       } else {
-        let result = await measure(path) { [weak self] edge in
+        let result = await measure(target?.probe ?? path) { [weak self] edge in
           guard let self, self.generation == ticket, self.isVisible, self.route() == path else {
             return
           }
@@ -206,7 +243,94 @@ final class NetworkStatusController: ObservableObject {
             self.snapshot = NetworkSnapshot(route: path, samples: [edge])
           }
         }
-        self?.finish(result, started: start, ticket: ticket)
+        guard !Task.isCancelled, let self, self.generation == ticket else { return }
+        if let monitor, let target {
+          let report = await monitor.assess(target, result: result)
+          guard !Task.isCancelled, self.generation == ticket else { return }
+          guard let report else {
+            self.invalidate()
+            return
+          }
+          self.finish(report, started: start, ticket: ticket)
+          guard self.generation == ticket else { return }
+          self.notify(report.monitor)
+          if target.node != nil {
+            self.rotation = Task(priority: .utility) { await monitor.rotate(target, idle: idle) }
+          }
+        } else {
+          self.finish(result, started: start, ticket: ticket)
+        }
+      }
+    }
+  }
+
+  func togglePause() {
+    guard managed else { return }
+    cancel()
+    if pausedUntil != nil {
+      pausedUntil = nil
+      UserDefaults.standard.removeObject(forKey: "routePausedUntil")
+      refresh()
+    } else {
+      pausedUntil = now().addingTimeInterval(1800)
+      UserDefaults.standard.set(pausedUntil, forKey: "routePausedUntil")
+      recovery?.cancel()
+      schedule(after: 1800)
+    }
+  }
+
+  func toggleNotifications() {
+    if noticesEnabled {
+      noticesEnabled = false
+      UserDefaults.standard.set(false, forKey: "routeNotifications")
+    } else {
+      Task {
+        noticesEnabled =
+          (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]))
+          == true
+        UserDefaults.standard.set(noticesEnabled, forKey: "routeNotifications")
+      }
+    }
+  }
+
+  private func notify(_ details: MonitorDetails?) {
+    guard noticesEnabled, let details, details.alert,
+      lastNotice.map({ now().timeIntervalSince($0) >= 900 }) ?? true
+    else { return }
+    lastNotice = now()
+    let content = UNMutableNotificationContent()
+    content.title = "Pulse · " + PulseLocalization.string(details.mode)
+    content.body = PulseLocalization.string(details.message)
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: "pulse-route", content: content, trigger: nil))
+  }
+
+  private func observeClientExit() {
+    termination = NSWorkspace.shared.notificationCenter.publisher(
+      for: NSWorkspace.didTerminateApplicationNotification
+    )
+    .sink { [weak self] note in
+      guard let self, self.background, !self.sleeping, self.pausedUntil == nil,
+        let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+        app.bundleIdentifier == RouteMonitor.longmao, let url = app.bundleURL,
+        self.snapshot?.route == RouteMonitor.localProxy, self.snapshot?.monitor != nil
+      else { return }
+      let record = ClientExit(pid: app.processIdentifier, when: self.now(), url: url)
+      self.recovery?.cancel()
+      self.recovery = Task { [weak self] in
+        for _ in 0..<4 {
+          try? await Task.sleep(for: .seconds(8))
+          guard !Task.isCancelled, let self, self.background, !self.sleeping,
+            self.pausedUntil == nil,
+            self.now().timeIntervalSince(record.when) < 65
+          else { return }
+          if await record.crashed() {
+            if !Task.isCancelled && self.background && !self.sleeping && self.pausedUntil == nil {
+              record.restore()
+            }
+            return
+          }
+        }
       }
     }
   }
@@ -229,6 +353,10 @@ final class NetworkStatusController: ObservableObject {
     failures = result.samples.allSatisfy { $0.milliseconds == nil } ? min(3, failures + 1) : 0
     if isRefreshing { isRefreshing = false }
     refreshTask = nil
+    if result.monitor?.recheck == true {
+      schedule(after: 6)
+      return
+    }
     schedule(
       after: max(
         1,

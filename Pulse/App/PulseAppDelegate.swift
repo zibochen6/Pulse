@@ -108,7 +108,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   private var focusTimerSubscription: AnyCancellable?
   private let networkStatus: NetworkStatusController? =
     PulseAppDelegate.runtimeServices.permitsLiveAccess
-    ? NetworkStatusController(shared: SharedNetworkStatus.load) : nil
+    ? NetworkStatusController(
+      monitor: UserDefaults.standard.bool(forKey: "integratedRouteMonitor") ? RouteMonitor() : nil,
+      shared: SharedNetworkStatus.load) : nil
   private var networkPageSubscription: AnyCancellable?
   private var backgroundSubscription: AnyCancellable?
   private var sleepSubscription: AnyCancellable?

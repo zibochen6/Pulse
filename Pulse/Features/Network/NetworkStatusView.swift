@@ -44,8 +44,9 @@ struct NetworkPresentation {
       rows.append(PulseLocalization.format("Stable nodes   %lld/%lld", tunnel.ready, tunnel.total))
       rows.append(PulseLocalization.format("Switches today   %lld", tunnel.switches))
       if let since = snapshot.tunnelSince {
-        rows.append(PulseLocalization.format(
-          "Selected since   %@", since.formatted(date: .abbreviated, time: .shortened)))
+        rows.append(
+          PulseLocalization.format(
+            "Selected since   %@", since.formatted(date: .abbreviated, time: .shortened)))
       }
       switch tunnel.state {
       case "failed": rows.append(PulseLocalization.string("No healthy replacement confirmed"))
@@ -65,6 +66,11 @@ struct NetworkPresentation {
     if !snapshot.samples.isEmpty {
       let source = snapshot.sharedLine == nil ? "Measured by Pulse" : "Recent Longmao Guard samples"
       rows.append(PulseLocalization.string(snapshot.tunnel == nil ? source : "Recent TUN checks"))
+    }
+    if let info = snapshot.monitor {
+      rows.append(PulseLocalization.string(info.mode) + " · " + info.line)
+      rows.append(PulseLocalization.string(info.message))
+      rows.append(PulseLocalization.string("Right-click for network controls"))
     }
     if refreshing {
       rows.append(PulseLocalization.string("Checking network…"))
@@ -109,11 +115,13 @@ struct NetworkStatusView: View {
     let model = NetworkPresentation(
       snapshot: controller.snapshot, locale: locale, refreshing: controller.isRefreshing)
     Button {
-      controller.refresh()
+      if controller.pausedUntil != nil { controller.togglePause() } else { controller.refresh() }
     } label: {
       HStack(spacing: 6) {
         PulseBusyGlyph(isBusy: controller.isRefreshing && model.flag == nil) {
-          if let flag = model.flag {
+          if controller.pausedUntil != nil {
+            Image(systemName: "pause.circle")
+          } else if let flag = model.flag {
             Text(verbatim: flag).font(.system(size: 17))
           } else {
             Image(systemName: controller.snapshot == nil ? "globe" : "exclamationmark.triangle")
@@ -153,7 +161,56 @@ struct NetworkStatusView: View {
     }
     .buttonStyle(PulseRowButtonStyle(isHovered: hovered))
     .onHover { hovered = $0 }
-    .help(Text(verbatim: model.details))
+    .contextMenu {
+      if controller.managed {
+        if let info = controller.snapshot?.monitor {
+          Text(verbatim: PulseLocalization.string(info.mode) + " · " + info.line)
+          Text(verbatim: PulseLocalization.string(info.message))
+          Menu("Site checks") {
+            ForEach(controller.snapshot?.samples ?? [], id: \.site) { sample in
+              let value =
+                sample.milliseconds.map { "\($0) ms" } ?? PulseLocalization.string("Unavailable")
+              Text(verbatim: sample.site.rawValue + "    " + value)
+            }
+          }
+          if !info.history.isEmpty {
+            Menu("Last 7 days") {
+              Text("Route · success · mean TTFB")
+              ForEach(info.history.indices, id: \.self) { index in
+                Text(verbatim: info.history[index])
+              }
+            }
+          }
+          Divider()
+        }
+        if let until = controller.pausedUntil {
+          Text(
+            verbatim: PulseLocalization.format(
+              "Paused until %@", until.formatted(date: .omitted, time: .shortened)))
+          Button("Resume monitoring") { controller.togglePause() }
+        } else {
+          Button("Check now") { controller.refresh() }
+          Button("Pause for 30 minutes") { controller.togglePause() }
+        }
+        Button {
+          controller.toggleNotifications()
+        } label: {
+          if controller.noticesEnabled {
+            Text("Disable network notifications")
+          } else {
+            Text("Enable network notifications…")
+          }
+        }
+      }
+    }
+    .help(
+      Text(
+        verbatim: controller.pausedUntil.map {
+          PulseLocalization.format(
+            "Paused until %@", $0.formatted(date: .omitted, time: .shortened))
+            + "\n" + PulseLocalization.string("Right-click for network controls")
+        } ?? model.details)
+    )
     .accessibilityLabel(
       Text(verbatim: [model.title, model.latency].compactMap { $0 }.joined(separator: ", "))
     )
