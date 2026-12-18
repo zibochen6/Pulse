@@ -1,0 +1,142 @@
+import SwiftUI
+
+struct NetworkPresentation {
+  let snapshot: NetworkSnapshot?
+  let locale: Locale
+  var refreshing = false
+  private var exit: NetworkExit? { snapshot?.exit }
+  var flag: String? {
+    guard let exit else { return nil }
+    return exit.region.unicodeScalars.compactMap { UnicodeScalar($0.value + 127397) }
+      .map(String.init).joined()
+  }
+
+  var title: String {
+    guard let snapshot else { return PulseLocalization.string("Checking network…") }
+    if let exit { return locale.localizedString(forRegionCode: exit.region) ?? exit.region }
+    if snapshot.route == .unavailable { return PulseLocalization.string("Route unavailable") }
+    if snapshot.samples.contains(where: { $0.milliseconds != nil }) {
+      return PulseLocalization.string("Unknown region")
+    }
+    if case .proxy = snapshot.route { return PulseLocalization.string("Proxy error") }
+    return PulseLocalization.string("Network unavailable")
+  }
+
+  var latency: String? {
+    if let value = snapshot?.median { return "\(value) ms" }
+    return exit == nil ? nil : (refreshing ? "…" : "— ms")
+  }
+
+  enum Quality { case fast, average, slow, unknown }
+  var quality: Quality {
+    guard let value = snapshot?.median else { return .unknown }
+    return value < 500 ? .fast : (value <= 1500 ? .average : .slow)
+  }
+
+  var details: String {
+    guard let snapshot else { return title }
+    var rows = [title]
+    if let exit { rows.append(PulseLocalization.format("Public IP   %@", exit.address)) }
+    switch snapshot.route {
+    case .unavailable:
+      rows.append(PulseLocalization.string("Could not verify a single system route."))
+    case .direct: rows.append(PulseLocalization.string("Direct connection"))
+    case .proxy(_, let address): rows.append(PulseLocalization.format("System proxy   %@", address))
+    }
+    if refreshing {
+      rows.append(PulseLocalization.string("Checking network…"))
+      return rows.joined(separator: "\n")
+    }
+    if !snapshot.samples.isEmpty {
+      rows.append("")
+      for sample in snapshot.samples {
+        let value =
+          sample.milliseconds.map { "\($0) ms" }
+          ?? PulseLocalization.string(sample.timedOut ? "Timed out" : "Unavailable")
+        rows.append("\(sample.site.rawValue)    \(value)")
+      }
+      rows.append("")
+      rows.append(
+        snapshot.median.map { PulseLocalization.format("Median TTFB   %lld ms", $0) }
+          ?? PulseLocalization.string("Fewer than three valid responses"))
+    }
+    let time = snapshot.date.formatted(date: .omitted, time: .standard)
+    rows.append(PulseLocalization.format("Updated at %@", time))
+    rows.append(PulseLocalization.string("Click to check again"))
+    return rows.joined(separator: "\n")
+  }
+
+  var color: Color {
+    switch quality {
+    case .fast: PulseDesignTokens.success
+    case .average: PulseDesignTokens.warning
+    case .slow: PulseDesignTokens.destructive
+    case .unknown: PulseDesignTokens.muted
+    }
+  }
+}
+
+struct NetworkStatusView: View {
+  @ObservedObject var controller: NetworkStatusController
+  @Environment(\.locale) private var locale
+  @State private var hovered = false
+
+  var body: some View {
+    let model = NetworkPresentation(
+      snapshot: controller.snapshot, locale: locale, refreshing: controller.isRefreshing)
+    Button {
+      controller.refresh()
+    } label: {
+      HStack(spacing: 6) {
+        PulseBusyGlyph(isBusy: controller.isRefreshing && model.flag == nil) {
+          if let flag = model.flag {
+            Text(verbatim: flag).font(.system(size: 17))
+          } else {
+            Image(systemName: controller.snapshot == nil ? "globe" : "exclamationmark.triangle")
+              .foregroundStyle(
+                controller.snapshot == nil ? PulseDesignTokens.muted : PulseDesignTokens.warning)
+          }
+        }
+        .frame(width: 21, height: 20)
+        Group {
+          if let code = controller.snapshot?.exit?.region {
+            ViewThatFits(in: .horizontal) {
+              Text(verbatim: model.title).fixedSize()
+              Text(verbatim: code)
+            }
+          } else {
+            Text(verbatim: model.title)
+          }
+        }
+        .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+        if let latency = model.latency {
+          if controller.isRefreshing {
+            PulseBusyGlyph(isBusy: true) { Circle().fill(model.color).frame(width: 6, height: 6) }
+              .frame(width: 12, height: 14)
+          } else {
+            Circle().fill(model.color).frame(width: 6, height: 6)
+          }
+          Text(verbatim: latency)
+            .font(.system(size: PulseDesignTokens.footnote, weight: .medium).monospacedDigit())
+            .foregroundStyle(PulseDesignTokens.muted)
+            .fixedSize()
+        }
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 4)
+      .frame(height: 22)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PulseRowButtonStyle(isHovered: hovered))
+    .onHover { hovered = $0 }
+    .help(Text(verbatim: model.details))
+    .accessibilityLabel(
+      Text(verbatim: [model.title, model.latency].compactMap { $0 }.joined(separator: ", "))
+    )
+    .accessibilityHint(Text("Click to check again"))
+    .accessibilityIdentifier("networkStatusButton")
+    .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
+      ["networkStatusButton": $0]
+    }
+  }
+}

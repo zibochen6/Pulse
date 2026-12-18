@@ -148,3 +148,14 @@ let state = ProviderConnectionState.resolve(
 
 Never start an update installer and only then ask whether unsaved edits may be
 discarded. The decision belongs before `restartToUpdate()`.
+
+## Home network status
+
+Keep the leading control on Home within 165 points. Preserve the positions of the
+four action buttons and the provider divider. The menu bar icon remains unchanged.
+The app delegate owns the controller and enables probes only while Home is visible.
+Tests and previews inject synthetic results under PULSE_DISABLE_LIVE_USAGE.
+On route changes or wake, discard the exit and reject responses from the prior
+generation. Do not log or persist addresses, or display the IP outside the tooltip.
+Cloudflare reports the observed exit. Use at least three valid first-byte samples
+for the median. Never fall back to direct requests when a configured proxy fails.

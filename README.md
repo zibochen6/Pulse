@@ -2,20 +2,20 @@
 
 Pulse is an early-stage, local-first macOS menu bar assistant for people who use AI services every day. The intended product brings AI usage status and daily to-dos into one quick daily entry point.
 
-**Pulse 0.1.30** brings frequently copied entries to the top of Quick Copy.
+**Pulse 0.1.33** shows your network exit region and response times at the top of Home.
 
-The menu bar remains Codex-only. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Everything stays local; API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
+The menu bar remains Codex-only. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
 
 [View the earlier interface and 18-second demo](docs/media/ui-redesign/README.md) in English or Simplified Chinese. All preview values and tasks are clearly labelled sample data.
 
 ## Download and install
 
-Download [Pulse 0.1.30](https://github.com/zibochen6/Pulse/releases/tag/v0.1.30)
+Download [Pulse 0.1.33](https://github.com/zibochen6/Pulse/releases/tag/v0.1.33)
 for macOS 13 or newer (Apple Silicon and Intel). Open the DMG and drag Pulse
 to Applications. Quit the previous Pulse instance before replacing it, then
 launch `/Applications/Pulse.app`; its settings and task storage are retained.
-The release publishes `Pulse-0.1.30.dmg` with a SHA-256 checksum for manual
-installs, plus `Pulse-0.1.30.zip` and its checksum for the in-app updater; the
+The release publishes `Pulse-0.1.33.dmg` with a SHA-256 checksum for manual
+installs, plus `Pulse-0.1.33.zip` and its checksum for the in-app updater; the
 DMG and ZIP contain the same signed app.
 
 This preview is signed with an Apple Development certificate, **not Developer ID
@@ -23,8 +23,16 @@ signed or notarized**. macOS may block first launch. If you trust the downloaded
 build, use the available **Open Anyway** option in System Settings → Privacy &
 Security after attempting to launch; follow [Apple's guidance](https://support.apple.com/102445)
 and do not disable Gatekeeper. Source builds
-remain available below. See [0.1.30 release notes](docs/releases/0.1.30.md) for
+remain available below. See [0.1.33 release notes](docs/releases/0.1.33.md) for
 changes and current limits.
+
+## Network status on Home
+
+Hover over the flag and time to see the public IPv4 or IPv6 address, system proxy and each site's time to first byte. Click to refresh. The green dot means under 500 ms, amber means 500–1500 ms and red means over 1500 ms. Gray means there are fewer than three valid samples.
+
+When Home is visible, Pulse checks Cloudflare, Google, YouTube, GitHub, ChatGPT and an Antigravity API host in parallel, at most once every 30 seconds unless you refresh or the network changes. Requests use no account credentials. The time includes connection setup. It measures the median of successful responses and does not measure download speed or account availability.
+
+Cloudflare's trace endpoint reports the address and region it observes. Pulse only keeps the address in memory. Other destinations may use different exits under split routing. Pulse follows the system HTTP CONNECT or SOCKS proxy, or uses a direct request when no proxy is enabled. Failed proxy checks never retry directly. Automatic proxy scripts, discovery or inconsistent routes display an unavailable state.
 
 ## Automatic updates
 
@@ -199,7 +207,7 @@ See [UI layout and interaction](docs/ui-layout-refactor.md), [Codex integration]
 
 ## 中文简介
 
-Pulse 是本地优先的 macOS 菜单栏工具，将 AI 服务状态和每日待办放在一起。0.1.30 会把最近常用的条目排在快速复制列表前面。可从上方链接下载新版本。
+Pulse 是本地优先的 macOS 菜单栏工具，将 AI 服务状态和每日待办放在一起。0.1.33 在首页左上角显示出口地区和多站首字节时间的中位数。悬停可查看完整公网 IP 和各站明细，点击即可重新检测。检测只在首页可见时进行，IP 只保存在内存中。可从上方链接下载新版本。
 
 - **AI 状态**：Codex 额度、88VIP USD 余额和 DeepSeek 原币种余额。点击哪个服务，就查看哪个服务；未配置、验证中、连接成功和失败分别表达，保存密钥不冒充连接成功。
 - **标签即列表**：Todo 固定保留，自定义标签可通过可见的省略号菜单编辑、删除和排序；全部标签入口支持搜索，没有人为数量上限。删除标签会一并删除列表任务，一次撤销可恢复整组；最多保留当前运行内最近 20 次删除，并保护未提交草稿。

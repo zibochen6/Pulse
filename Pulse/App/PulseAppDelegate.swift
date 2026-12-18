@@ -104,6 +104,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     if self.focusChime?.play() != true { NSSound.beep() }
   })
   private var focusTimerSubscription: AnyCancellable?
+  private let networkStatus: NetworkStatusController? =
+    PulseAppDelegate.runtimeServices.permitsLiveAccess ? NetworkStatusController() : nil
+  private var networkPageSubscription: AnyCancellable?
   private var wakeSubscription: AnyCancellable?
   /// Updates are user-visible state, so the controller lives for the app's
   /// lifetime and is shared by the popover and Settings.
@@ -186,10 +189,16 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .sink { [weak self] isRunning in
         if !isRunning { self?.updates.scheduleAutomaticInstallWhenIdle() }
       }
+    networkStatus?.observePath()
+    networkPageSubscription = pages.$page.dropFirst().sink { [weak self] page in
+      guard let self else { return }
+      self.networkStatus?.setVisible(self.popover.isShown && page == .home)
+    }
     wakeSubscription = NSWorkspace.shared.notificationCenter
       .publisher(for: NSWorkspace.didWakeNotification)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
+        self?.networkStatus?.invalidate()
         self?.focusTimer.finishIfDue()
         Task { [weak self] in await self?.todayBridge.refresh() }
       }
@@ -307,7 +316,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
           self?.showSettings(destination, provider: provider)
         },
         onRestartRequested: { [weak self] in self?.requestExit(restarting: true) },
-        clips: clips, focusTimer: focusTimer,
+        networkStatus: networkStatus, clips: clips, focusTimer: focusTimer,
         antigravityUsage: antigravityUsage,
         todayBridge: todayBridge, todayPresentation: todayPresentation,
         quickCopy: quickCopy,
@@ -627,6 +636,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
   func popoverDidShow(_ notification: Notification) {
     isPopoverPresenting = false
+    networkStatus?.setVisible(pages.page == .home)
     hoverController.presentationDidShow()
     schedulePopoverResize()
   }
@@ -647,6 +657,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }
 
   func popoverWillClose(_ notification: Notification) {
+    networkStatus?.setVisible(false)
     hoverController.beginClosing()
   }
 

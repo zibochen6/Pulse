@@ -101,6 +101,64 @@ final class DeepSeekRenderingTests: XCTestCase {
     XCTAssertGreaterThan(colored, 45, "A white tile or monochrome fallback is insufficient")
   }
 
+  func testNetworkStatusFitsHomeAndPreservesToolbar() throws {
+    let suite = "PulseNetworkRender.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let tasks = LocalTaskController(
+      store: LocalTaskStore(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")))
+    let usage = UsageController(provider: InactiveSettingsProvider())
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("PulseNetworkRender")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let route = NetworkRoute.proxy(socks: false, authority: "127.0.0.1:7890")
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+      var reference = [String: CGRect]()
+      for (index, code) in ["baseline", "SG", "US", "GS", "error", "loading"].enumerated() {
+        let pages = PopoverPageController()
+        var root = home(
+          defaults: defaults, localTasks: tasks, usage: usage, vipUsage: usage,
+          deepSeekUsage: usage, pages: pages)
+        let latency = code == "GS" ? 12345 : (code == "US" ? 1070 : 387)
+        let samples = NetworkSite.allCases.map {
+          NetworkReading(
+            site: $0, milliseconds: latency,
+            exit: $0 == .edge ? NetworkExit(trace: "ip=2001:db8::9\nloc=\(code)") : nil)
+        }
+        if code != "baseline" {
+          root.networkStatus = NetworkStatusController(
+            snapshot: code == "loading"
+              ? nil : NetworkSnapshot(route: route, samples: code == "error" ? [] : samples))
+        }
+        let capture = HeaderFrameCapture()
+        let view = root.environment(\.locale, Locale(identifier: code == "SG" ? "zh-Hans" : "en"))
+          .overlayPreferenceValue(ProviderHeaderBoundsKey.self) { anchors in
+            GeometryReader { proxy in
+              HeaderFrameCaptureView(frames: anchors.mapValues { proxy[$0] }, capture: capture)
+            }.allowsHitTesting(false)
+          }
+        let host = NSHostingView(rootView: view)
+        let bitmap = try render(host, appearance: appearance)
+        if index == 0 { reference = capture.frames; continue }
+        for id in [
+          "openSettingsButton", "openQuickCopyButton", "focusTimerButton", "editRecordingButton",
+          "providerDivider",
+        ] {
+          XCTAssertEqual(try XCTUnwrap(capture.frames[id]), try XCTUnwrap(reference[id]), id)
+        }
+        let frame = try XCTUnwrap(capture.frames["networkStatusButton"])
+        XCTAssertLessThanOrEqual(frame.width, 165.5)
+        XCTAssertEqual(frame.midY, try XCTUnwrap(reference["focusTimerButton"]).midY, accuracy: 0.5)
+        XCTAssertLessThan(frame.maxX, try XCTUnwrap(reference["editRecordingButton"]).minX)
+        XCTAssertGreaterThanOrEqual(frame.minX, 15.5)
+        try save(bitmap, to: out.appendingPathComponent("\(appearance.rawValue)-\(code).png"))
+        pages.showQuickCopy()
+        _ = try render(host, appearance: appearance)
+        XCTAssertNil(capture.frames["networkStatusButton"])
+      }
+    }
+  }
+
   func testActualHeaderFramesAndRepresentativeRendersInBothAppearances() async throws {
     let suite = "PulseDeepSeekRender.\(UUID())"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

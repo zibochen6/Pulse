@@ -33,6 +33,7 @@ struct HomeView: View {
   var localPresentation = LocalTaskPresentation()
   var onOpenSettings: (SettingsDestination?, ProviderID?) -> Void = { _, _ in }
   var onRestartRequested: () -> Void = {}
+  var networkStatus: NetworkStatusController?
   var clips: ClipController?
   var focusTimer = FocusTimerController()
   var antigravityUsage = UsageController(provider: InactiveSettingsProvider())
@@ -122,6 +123,10 @@ struct HomeView: View {
 
   private var toolbar: some View {
     HStack(alignment: .center, spacing: 6) {
+      if pages.page == .home, let networkStatus {
+        NetworkStatusView(controller: networkStatus)
+          .frame(maxWidth: 165, alignment: .leading)
+      }
       if pages.page != .home {
         Button {
           pages.showHome()
