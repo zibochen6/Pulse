@@ -62,6 +62,9 @@ struct CodeSigningBundleVerifier: UpdateBundleVerifying {
     let details = try UpdateShell.run("/usr/bin/codesign", [
       "-dv", "--verbose=2", appBundle.path,
     ])
+    guard details.succeeded else {
+      throw UpdateVerificationError.signatureInvalid("codesign exited with \(details.status)")
+    }
     let report = UpdateSignatureReport.parse(details.combined)
     guard report.identifier == bundleIdentifier else {
       throw UpdateVerificationError.bundleIdentifierMismatch(

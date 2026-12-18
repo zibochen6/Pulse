@@ -3,6 +3,22 @@ import XCTest
 
 @testable import Pulse
 
+final class UpdateShellTests: XCTestCase {
+  func testBothPipesAreDrainedBeforeWaitingForExit() throws {
+    let result = try UpdateShell.run("/bin/sh", [
+      "-c", "head -c 32768 /dev/zero >&2; head -c 32768 /dev/zero; printf done >&2; exit 7",
+    ])
+    XCTAssertEqual(result.status, 7)
+    XCTAssertEqual(result.stdout.utf8.count, 32768)
+    XCTAssertEqual(result.stderr.utf8.count, 32772)
+    XCTAssertTrue(result.stderr.hasSuffix("done"))
+  }
+
+  func testOversizedOutputIsRejected() {
+    XCTAssertThrowsError(try UpdateShell.run("/usr/bin/head", ["-c", "65537", "/dev/zero"]))
+  }
+}
+
 final class UpdateVersionTests: XCTestCase {
   func testParsesTagsAndBundleVersions() {
     XCTAssertEqual(UpdateVersion(string: "0.1.3"), UpdateVersion(major: 0, minor: 1, patch: 3))

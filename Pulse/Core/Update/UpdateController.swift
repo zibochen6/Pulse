@@ -273,12 +273,21 @@ final class UpdateController: ObservableObject {
         throw UpdateVerificationError.checksumMismatch(
           expected: metadataHex, actual: publishedHex)
       }
-      try UpdateChecksum.verify(fileAt: archiveURL, matchesPublishedHex: publishedHex)
-
       phase = .verifying(release)
       let expandedURL = stagingDirectory.appendingPathComponent("Expanded", isDirectory: true)
-      let appBundleURL = try unarchiver.unarchive(archiveURL, into: expandedURL)
-      try verifier.verify(appBundle: appBundleURL, expectedVersion: release.version)
+      try Task.checkCancellation()
+      // Hashing, expanding and waiting for signature tools must never block AppKit.
+      let appBundleURL: URL = try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async { [unarchiver, verifier] in
+          continuation.resume(with: Result {
+            try UpdateChecksum.verify(fileAt: archiveURL, matchesPublishedHex: publishedHex)
+            let bundle = try unarchiver.unarchive(archiveURL, into: expandedURL)
+            try verifier.verify(appBundle: bundle, expectedVersion: release.version)
+            return bundle
+          })
+        }
+      }
+      try Task.checkCancellation()
 
       try? fileManager.removeItem(at: archiveURL)
       phase = .staged(

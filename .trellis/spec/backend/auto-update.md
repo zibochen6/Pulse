@@ -55,6 +55,10 @@ log: `~/Library/Logs/Pulse/update.log`.
   TeamIdentifier + `Apple Development` authority, embedded version — all
   before a download is staged. The digest check precedes unpacking. Any
   mismatch discards the staging root and never touches the installed app.
+- Drain both tool pipes concurrently, including the last bytes at EOF. A small
+  codesign report can block if stdout is read to EOF before stderr. Reject
+  incomplete or excessive output. Keep checksums, unarchiving and signature
+  tools off the main thread. Test a large stderr write before stdout closes.
 - The only trusted signer is TeamIdentifier `9Y4B7WBUU2` with an
   `Apple Development` authority and identifier `dev.zibochen.Pulse`. This
   signature is the trust anchor; a compromised GitHub account alone must not
