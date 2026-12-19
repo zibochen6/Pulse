@@ -153,6 +153,38 @@ echo '{"type":"turn.completed"}'
         self.assertEqual(worker.read_json(support / "latest.json")["phase"], "noClip")
         self.assertEqual((self.root / "calls").read_text().splitlines(), ["run"])
 
+    def test_v4_commands_and_generic_activity(self):
+        def stage(command):
+            return worker.activity({"type": "command_execution", "command": command})
+        self.assertEqual(stage('python "/my job/workflow.py" ingest --source test'), "ingesting")
+        self.assertEqual(stage('"$TH_PYTHON" "$flow" preflight --plan file'), "preflight")
+        self.assertEqual(stage("python workflow.py prepare --plan file"), "rendering")
+        self.assertEqual(stage("python workflow.py stage --package file"), "drafting")
+        self.assertIsNone(stage("cat workflow.py"))
+        self.assertIsNone(worker.activity({"type": "agent_message", "text": "private"}))
+
+    def test_recent_activity_is_bounded_and_deduplicated(self):
+        state = {}
+        for index, stage in enumerate(("turn", "ingesting", "transcribing", "transcribing",
+                                       "preflight", "rendering", "covers", "covers")):
+            worker.record_update(state, {"activity": stage}, index)
+        worker.record_update(state, {}, 12)
+        self.assertEqual([x["at"] for x in state["recent"]], [1, 2, 4, 5, 6])
+        self.assertEqual(state["updated"], 12)
+        self.assertEqual(state["activity"], "covers")
+
+    def test_v4_artifacts_and_turn_end_flush(self):
+        import io
+        for path, stage in (("transcript/transcript.json", "transcriptReady"),
+                            (".th-preflight/version/preflight.json", "preflightReady"),
+                            ("v1/delivery.html", "deliveryReady")):
+            folder = self.root / stage
+            target = folder / path
+            target.parent.mkdir(parents=True)
+            target.write_text("fixture")
+            events = list(worker.stream_events(io.BytesIO(b'{"type":"turn.completed"}'), folder, 0))
+            self.assertEqual(events, [{"type": "artifact", "stage": stage}, {"type": "turn.completed"}])
+
     def test_progress_requires_a_new_artifact(self):
         job = self.root / "publish"
         job.mkdir()

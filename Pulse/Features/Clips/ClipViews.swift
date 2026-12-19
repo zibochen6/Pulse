@@ -54,21 +54,25 @@ struct ClipResultLink: View {
         .padding(8)
         .pulsePaper(PulseDesignTokens.butterPaper)
         .padding(.horizontal, PulseDesignTokens.contentInset).padding(.bottom, 8)
-    } else if !clips.isResultDone, state.phase != .idle,
-      state.phase != .starting || !state.source.isEmpty
-    {
-      let title = state.phase.isActive
-        ? PulseLocalization.string("clip." + (state.activity ?? "launch")) : state.phase.title
+    } else if !clips.isResultDone, state.phase != .idle {
+      let title = state.phase.isActive ? state.activityTitle : state.phase.title
       HStack(spacing: 8) {
         Button(action: open) {
-          HStack(spacing: 6) {
-            Text(title)
-              .lineLimit(1)
-              .layoutPriority(1)
-              .pulseContentFeedback(title)
-            Spacer(minLength: 6)
-            Text(verbatim: state.source).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "chevron.right").accessibilityHidden(true)
+          VStack(spacing: 5) {
+            HStack(spacing: 6) {
+              Text(title)
+                .lineLimit(1)
+                .layoutPriority(1)
+                .pulseContentFeedback(title)
+              Spacer(minLength: 4)
+              if state.phase.isActive {
+                Text(state.stageLabel).monospacedDigit().foregroundStyle(PulseDesignTokens.muted)
+              } else {
+                Text(verbatim: state.source).lineLimit(1).truncationMode(.middle)
+              }
+              Image(systemName: "chevron.right").accessibilityHidden(true)
+            }
+            if state.phase.isActive { ClipProgressBar(state: state) }
           }
           .frame(maxWidth: .infinity)
           .contentShape(Rectangle())
@@ -91,6 +95,63 @@ struct ClipResultLink: View {
   }
 }
 
+private struct ClipProgressBar: View {
+  let state: ClipSnapshot
+
+  var body: some View {
+    if let stage = state.stage {
+      let color = state.phase == .failed || state.phase == .attention
+        ? PulseDesignTokens.warning : PulseDesignTokens.accent
+      HStack(spacing: 3) {
+        ForEach(1...ClipSnapshot.stageCount, id: \.self) { index in
+          Capsule().fill(PulseDesignTokens.ink.opacity(0.13))
+            .overlay(alignment: .leading) {
+              if index < stage || state.phase == .completed {
+                Capsule().fill(color)
+              } else if index == stage {
+                // Half a segment marks the current stage. Only verified drafts fill the last one.
+                GeometryReader { proxy in
+                  Capsule().fill(color).frame(width: proxy.size.width / 2)
+                }
+              }
+            }
+        }
+      }
+      .frame(height: 4)
+      .accessibilityHidden(true)
+    }
+  }
+}
+
+private struct ClipRecentActivity: View {
+  let entries: [ClipActivity]
+  let state: ClipSnapshot
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Recent activity").font(.caption.weight(.semibold)).foregroundStyle(PulseDesignTokens.muted)
+      if !state.phase.isActive {
+        row(at: state.updated, title: state.phase.title)
+      }
+      let history = entries.suffix(state.phase.isActive ? 5 : 4).reversed()
+      ForEach(Array(history.enumerated()), id: \.offset) { _, entry in
+        row(at: entry.at, title: entry.title)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .textSelection(.enabled)
+  }
+
+  private func row(at timestamp: TimeInterval, title: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Text(Date(timeIntervalSince1970: timestamp), format: .dateTime.hour().minute().second())
+        .monospacedDigit().foregroundStyle(PulseDesignTokens.muted)
+      Text(title).fixedSize(horizontal: false, vertical: true)
+    }
+    .font(.system(size: PulseDesignTokens.caption))
+  }
+}
+
 struct ClipDetailView: View {
   @ObservedObject var clips: ClipController
   let openSettings: () -> Void
@@ -106,15 +167,31 @@ struct ClipDetailView: View {
             Text(state.source).font(.body.weight(.medium)).textSelection(.enabled)
           }
           if let model = state.model, let effort = state.effort {
-            Text(verbatim: "\(model) · \(effort)").font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: "\(model) · \(effort)").font(.caption).foregroundStyle(PulseDesignTokens.muted)
+          }
+          if state.stage != nil {
+            VStack(alignment: .leading, spacing: 6) {
+              HStack {
+                if state.phase.isActive {
+                  Text(state.activityTitle)
+                    .font(.subheadline.weight(.medium))
+                    .pulseContentFeedback(state.activity)
+                } else {
+                  Text(PulseLocalization.format("Elapsed %@",
+                    String(format: "%d:%02d", state.elapsed / 60, state.elapsed % 60)))
+                    .font(.caption).monospacedDigit()
+                }
+                Spacer(minLength: 4)
+                Text(state.stageLabel).font(.caption).monospacedDigit().foregroundStyle(PulseDesignTokens.muted)
+              }
+              ClipProgressBar(state: state)
+            }
           }
           if state.phase.isActive {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
               let elapsed = max(0, Int(timeline.date.timeIntervalSince1970 - state.started))
               let silent = max(0, Int(timeline.date.timeIntervalSince1970 - state.updated))
-              VStack(alignment: .leading, spacing: 5) {
-                Text(activityTitle(state.activity)).font(.subheadline)
-                  .pulseContentFeedback(state.activity)
+              HStack(spacing: 8) {
                 Text(
                   PulseLocalization.format(
                     "Elapsed %@",
@@ -122,13 +199,18 @@ struct ClipDetailView: View {
                 if silent >= 60 {
                   Text(PulseLocalization.format("Last activity %lld min ago", Int64(silent / 60)))
                 }
-              }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
+              }.font(.caption).foregroundStyle(PulseDesignTokens.muted).monospacedDigit()
             }
           }
           if let detail = state.detail, !detail.isEmpty {
             Text(PulseLocalization.string(detail)).font(.callout).textSelection(.enabled)
               .pulseContentFeedback(detail)
           }
+        }
+        if let entries = state.recent, !entries.isEmpty {
+          ClipRecentActivity(entries: entries, state: state)
+            .padding(12)
+            .pulsePaper()
         }
         ForEach(state.platforms, id: \.platform) { draft in
           VStack(alignment: .leading, spacing: 3) {
@@ -153,7 +235,7 @@ struct ClipDetailView: View {
         let result = state.folderURL != nil ? state : clips.previousResult
         if let result {
           if result.id != state.id {
-            Text("Previous result").font(.caption).foregroundStyle(.secondary)
+            Text("Previous result").font(.caption).foregroundStyle(PulseDesignTokens.muted)
           }
           HStack {
             if let folder = result.folderURL {
@@ -173,10 +255,6 @@ struct ClipDetailView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading).padding(PulseDesignTokens.contentInset)
     }.accessibilityIdentifier("clipTaskDetails")
-  }
-
-  private func activityTitle(_ key: String?) -> String {
-    PulseLocalization.string("clip." + (key ?? "launch"))
   }
 }
 

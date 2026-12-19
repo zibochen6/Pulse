@@ -2,7 +2,7 @@
 
 Pulse is an early-stage, local-first macOS menu bar assistant for people who use AI services every day. The intended product brings AI usage status and daily to-dos into one quick daily entry point.
 
-**Pulse 0.1.37** can run optional route monitoring and managed failover inside the menu bar app.
+**Pulse 0.1.38** shows live recording edit stages on Home and recent activity in task details.
 
 The menu bar remains Codex-only. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
 
@@ -10,12 +10,12 @@ The menu bar remains Codex-only. Select a provider to inspect its own usage, or 
 
 ## Download and install
 
-Download [Pulse 0.1.37](https://github.com/zibochen6/Pulse/releases/tag/v0.1.37)
+Download [Pulse 0.1.38](https://github.com/zibochen6/Pulse/releases/tag/v0.1.38)
 for macOS 13 or newer (Apple Silicon and Intel). Open the DMG and drag Pulse
 to Applications. Quit the previous Pulse instance before replacing it, then
 launch `/Applications/Pulse.app`; its settings and task storage are retained.
-The release publishes `Pulse-0.1.37.dmg` with a SHA-256 checksum for manual
-installs, plus `Pulse-0.1.37.zip` and its checksum for the in-app updater; the
+The release publishes `Pulse-0.1.38.dmg` with a SHA-256 checksum for manual
+installs, plus `Pulse-0.1.38.zip` and its checksum for the in-app updater; the
 DMG and ZIP contain the same signed app.
 
 This preview is signed with an Apple Development certificate, **not Developer ID
@@ -23,7 +23,7 @@ signed or notarized**. macOS may block first launch. If you trust the downloaded
 build, use the available **Open Anyway** option in System Settings → Privacy &
 Security after attempting to launch; follow [Apple's guidance](https://support.apple.com/102445)
 and do not disable Gatekeeper. Source builds
-remain available below. See [0.1.37 release notes](docs/releases/0.1.37.md) for
+remain available below. See [0.1.38 release notes](docs/releases/0.1.38.md) for
 changes and current limits.
 
 ## Network status on Home
@@ -73,7 +73,7 @@ failure behavior.
 
 In **Settings → Recording edits**, choose a workspace that already contains the `talking-head-autoclip` project skill. The workflow uses its local Python environment at `~/.talking-head-autoclip/venv/bin/python`, FFmpeg, transcription model, and signed-in publishing profiles. These dependencies stay on your Mac. Set the model and reasoning effort here for future edits; the defaults are `gpt-6.2-sol` and `low`.
 
-Click **Edit recording** to use the latest `rec_<digits>.MP4` or `IMG_<digits>.MOV` added to Downloads. Click again during a run to see its activity. Finished media and the review page are under the workspace’s `output/` folder. Douyin, Xiaohongshu, Kuaishou, and Bilibili each have a separate draft status. You decide when to publish. Click **Done** on the Home result when you finish. Right-click **Edit recording** and select **Last editing task** to revisit it.
+Click **Edit recording** to use the latest `rec_<digits>.MP4` or `IMG_<digits>.MOV` added to Downloads. Follow the five stages on Home, from source checks through transcription, edit review, media and covers, and platform drafts. A half-filled segment marks the current stage. The bar can move back during a retry and fills only after all four drafts are verified. Click the bar for elapsed time and the five latest timestamped activities. Finished media and the review page are under the workspace’s `output/` folder. Douyin, Xiaohongshu, Kuaishou, and Bilibili each have a separate draft status. You decide when to publish. Click **Done** on the Home result when you finish. Right-click **Edit recording** and select **Last editing task** to revisit it.
 
 ## Build and run
 
@@ -213,7 +213,7 @@ See [UI layout and interaction](docs/ui-layout-refactor.md), [Codex integration]
 
 ## 中文简介
 
-Pulse 是本地优先的 macOS 菜单栏工具，将 AI 服务状态和每日待办放在一起。0.1.37 支持把监测合入 Pulse。集成模式默认关闭，开启后右键网络徽标可查看各站检测、线路历史、暂停和通知。龙猫云只提醒。已有托管策略组的 Clash TUN 可在没有其他系统代理时同步本机订阅和故障切换。退出 Pulse 即停止监测。首页左上角显示出口地区和多站首字节时间的中位数。悬停可查看完整公网 IP 和各站明细，点击即可重新检测。在「设置 → 通用」可开启后台检测，活跃时约每分钟更新，空闲时降低频率。可用时复用龙猫守护的近期测速，IP 只保存在内存中。今日待办跟随文件变化更新。可从上方链接下载新版本。
+Pulse 是本地优先的 macOS 菜单栏工具，将 AI 服务状态和每日待办放在一起。0.1.38 支持把监测合入 Pulse。集成模式默认关闭，开启后右键网络徽标可查看各站检测、线路历史、暂停和通知。龙猫云只提醒。已有托管策略组的 Clash TUN 可在没有其他系统代理时同步本机订阅和故障切换。退出 Pulse 即停止监测。首页左上角显示出口地区和多站首字节时间的中位数。悬停可查看完整公网 IP 和各站明细，点击即可重新检测。在「设置 → 通用」可开启后台检测，活跃时约每分钟更新，空闲时降低频率。可用时复用龙猫守护的近期测速，IP 只保存在内存中。今日待办跟随文件变化更新。可从上方链接下载新版本。
 
 - **AI 状态**：Codex 额度、88VIP USD 余额和 DeepSeek 原币种余额。点击哪个服务，就查看哪个服务；未配置、验证中、连接成功和失败分别表达，保存密钥不冒充连接成功。
 - **标签即列表**：Todo 固定保留，自定义标签可通过可见的省略号菜单编辑、删除和排序；全部标签入口支持搜索，没有人为数量上限。删除标签会一并删除列表任务，一次撤销可恢复整组；最多保留当前运行内最近 20 次删除，并保护未提交草稿。

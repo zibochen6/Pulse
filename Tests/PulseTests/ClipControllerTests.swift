@@ -1,11 +1,52 @@
 import AppKit
 import Combine
+import SwiftUI
 import XCTest
 
 @testable import Pulse
 
 @MainActor
 final class ClipControllerTests: XCTestCase {
+  func testStageTracksRetriesAndOlderSnapshots() throws {
+    var state = ClipSnapshot(phase: .running, activity: "transcribing")
+    let legacy = try JSONDecoder().decode(ClipSnapshot.self, from: JSONEncoder().encode(state))
+    XCTAssertNil(legacy.recent)
+    XCTAssertEqual(legacy.stage, 2)
+    state.recent = [ClipActivity(at: 1, activity: "drafting.douyin")]
+    XCTAssertEqual(state.stage, 5)
+    state.recent?.append(ClipActivity(at: 2, activity: "covers"))
+    XCTAssertEqual(state.stage, 4)
+    state.phase = .failed
+    XCTAssertEqual(state.stage, 4)
+    state.phase = .completed
+    XCTAssertEqual(state.stage, ClipSnapshot.stageCount)
+    state.phase = .noClip
+    XCTAssertNil(state.stage)
+  }
+
+  private func captureProgress(_ clips: ClipController) throws {
+    for name in [NSAppearance.Name.aqua, .darkAqua] {
+      let content = VStack(spacing: 0) {
+        ClipResultLink(clips: clips, open: {})
+        ClipDetailView(clips: clips, openSettings: {})
+      }
+      .frame(width: 400, height: 460)
+      .padding(.vertical, 10)
+      .background(PulseDesignTokens.background)
+      let host = NSHostingView(rootView: content)
+      host.appearance = NSAppearance(named: name)
+      host.frame = NSRect(x: 0, y: 0, width: 400, height: 480)
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+      let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+      attachment.name = "ClipProgress-" + name.rawValue
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
+  }
+
   func testEmptyOrPreviouslyClearedDownloadsDoNotStartCodex() async throws {
     let data = try Fixture()
     defer { data.clean() }
@@ -55,7 +96,11 @@ final class ClipControllerTests: XCTestCase {
     }
     XCTAssertEqual(clips.snapshot.phase, .starting)
     try data.signal("begin")
-    try await until { clips.snapshot.phase == .running }
+    try await until { clips.snapshot.phase == .running && clips.snapshot.stage == 3 }
+    XCTAssertEqual(clips.snapshot.activity, "preflight")
+    XCTAssertEqual(clips.snapshot.recent?.map(\.activity),
+      ["fingerprint", "launch", "turn", "ingesting", "preflight"])
+    try captureProgress(clips)
     XCTAssertEqual(clips.snapshot.model, "gpt-6.2-sol")
     XCTAssertEqual(clips.snapshot.effort, "low")
     XCTAssertFalse(clips.canMarkResultDone)
@@ -65,9 +110,12 @@ final class ClipControllerTests: XCTestCase {
     reopened.start()
     XCTAssertEqual(reopened.snapshot.id, id)
     XCTAssertEqual(reopened.snapshot.phase, .running)
+    XCTAssertEqual(reopened.snapshot.recent, clips.snapshot.recent)
     XCTAssertEqual(reopened.model, "next-model")
     try data.signal("finish")
     try await until { clips.snapshot.phase == .attention && reopened.snapshot.phase == .attention }
+    XCTAssertEqual(clips.snapshot.stage, 3, "A blocked result must not advance to drafts")
+    XCTAssertEqual(clips.snapshot.recent?.last?.activity, "checkingResult")
     XCTAssertTrue(clips.canMarkResultDone)
     XCTAssertFalse(clips.isResultDone)
     XCTAssertEqual(clips.snapshot.platforms.count, 4)
@@ -300,6 +348,9 @@ final class ClipControllerTests: XCTestCase {
       while [ ! -f begin ]; do sleep 0.03; done
       echo '{"type":"turn.started"}'
       if [ -f abort ]; then exit 19; fi
+      echo '{"type":"item.started","item":{"type":"command_execution","command":"python workflow.py ingest --source demo"}}'
+      echo '{"type":"item.started","item":{"type":"command_execution","command":"python workflow.py preflight --plan demo"}}'
+      echo '{"type":"item.started","item":{"type":"command_execution","command":"ls"}}'
       while [ ! -f finish ]; do sleep 0.03; done
       mkdir -p output/rec_101/publish
       echo review > output/rec_101/publish/review.html

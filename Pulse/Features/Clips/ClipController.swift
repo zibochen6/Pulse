@@ -29,6 +29,25 @@ struct ClipDraft: Codable, Equatable {
   var detail: String
 }
 
+struct ClipActivity: Codable, Equatable {
+  let at: TimeInterval
+  let activity: String
+
+  var title: String { PulseLocalization.string("clip." + activity) }
+
+  // A stage is a position in the workflow. Retries may revisit an earlier stage.
+  var stage: Int? {
+    switch activity {
+    case "fingerprint", "launch", "turn": 1
+    case "normalizing", "sourceReady", "ingesting", "transcribing": 2
+    case "transcriptReady", "planReady", "preflight", "preflightReady": 3
+    case "rendering", "mediaReady", "covers", "packageReady", "deliveryReady", "auditing": 4
+    case "drafting", "checkingDrafts": 5
+    default: activity.hasPrefix("drafting.") ? 5 : nil
+    }
+  }
+}
+
 struct ClipSnapshot: Codable, Equatable {
   var id = UUID().uuidString
   var phase: ClipPhase = .idle
@@ -42,6 +61,28 @@ struct ClipSnapshot: Codable, Equatable {
   var folder: String?
   var review: String?
   var platforms: [ClipDraft] = []
+  var recent: [ClipActivity]?
+
+  static let stageCount = 5
+
+  var elapsed: Int { max(0, Int(updated - started)) }
+
+  var stage: Int? {
+    if phase == .completed { return Self.stageCount }
+    if phase == .idle || phase == .noClip { return nil }
+    if let last = recent?.last(where: { $0.stage != nil }) { return last.stage }
+    if let activity, let step = ClipActivity(at: updated, activity: activity).stage { return step }
+    return phase.isActive ? 1 : nil
+  }
+
+  var stageLabel: String {
+    guard let stage else { return "" }
+    return PulseLocalization.format("Stage %lld of %lld", Int64(stage), Int64(Self.stageCount))
+  }
+
+  var activityTitle: String {
+    PulseLocalization.string("clip." + (activity ?? "launch"))
+  }
 
   var folderURL: URL? {
     guard let folder, FileManager.default.fileExists(atPath: folder) else { return nil }
@@ -450,6 +491,7 @@ final class ClipController: ObservableObject {
   private func fail(_ message: String) {
     var failed = snapshot
     failed.phase = .failed
+    failed.updated = Date.now.timeIntervalSince1970
     failed.detail = PulseLocalization.string(message)
     snapshot = failed
   }

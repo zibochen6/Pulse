@@ -187,9 +187,12 @@ def result_schema():
 
 
 def artifact_activity(folder, since):
-    patterns = (("*.normalize.json", "normalizing"), ("transcript/chunks/*.json", "transcribing"),
+    patterns = (("*.normalize.json", "sourceReady"), ("transcript/chunks/*.json", "transcribing"),
+                ("transcript/transcript.json", "transcriptReady"), ("plan.json", "planReady"),
+                (".th-preflight/*/preflight.json", "preflightReady"),
                 ("*/covers/cover-request.json", "covers"), ("*/covers/cover-result.json", "covers"),
-                ("*/media-package.json", "rendering"), ("*/package.json", "rendering"),
+                ("*/media-package.json", "mediaReady"), ("*/package.json", "packageReady"),
+                ("*/delivery.html", "deliveryReady"),
                 ("*/publication.json", "drafting"))
     newest = since, None
     for pattern, stage in patterns:
@@ -208,7 +211,7 @@ def artifact_activity(folder, since):
     return newest
 
 
-def stream_events(pipe, folder):
+def stream_events(pipe, folder, since):
     # A long media command can produce files without producing a new Codex JSON event.
     inbox = queue.Queue(maxsize=40)
     def read_lines():
@@ -218,7 +221,6 @@ def stream_events(pipe, folder):
         finally:
             inbox.put(None)
     threading.Thread(target=read_lines, daemon=True).start()
-    since = time.time_ns()
     next_check = time.monotonic() + 2
     while True:
         try:
@@ -226,7 +228,14 @@ def stream_events(pipe, folder):
             if line is None:
                 return
             try:
-                yield json.loads(line)
+                event = json.loads(line)
+                # Flush files from the previous command before the next step starts.
+                if (event.get("type") in {"turn.completed", "turn.failed"}
+                        or (event.get("type") == "item.started" and activity(event.get("item", {})))):
+                    since, stage = artifact_activity(folder, since)
+                    if stage:
+                        yield {"type": "artifact", "stage": stage}
+                yield event
             except ValueError:
                 pass
         except queue.Empty:
@@ -250,21 +259,37 @@ def launch_env():
     return env
 
 
+WORKFLOW_STAGES = {
+    "ingest": "ingesting", "preflight": "preflight", "prepare": "rendering",
+    "cover-brief": "covers", "cover-import": "covers", "audit": "auditing",
+    "stage": "drafting", "topic-verify": "drafting", "draft-record": "checkingDrafts",
+}
+
+
 def activity(item):
-    kind = item.get("type")
-    if kind == "command_execution":
+    if item.get("type") == "command_execution":
         command = item.get("command", "")
-        for operation, stage in (("transcribe.py", "transcribing"), ("normalize.sh", "normalizing"),
-                                 ("workflow.py prepare", "rendering"), ("workflow.py stage", "drafting"),
-                                 ("workflow.py cover-", "covers"), ("workflow.py draft-record", "checkingDrafts")):
-            if operation in command:
+        # Accept quoted paths and the skill's "$flow" shell alias. A file inspection
+        # (e.g. "cat workflow.py") alone does not signal an editing step.
+        match = re.search(r"""(?:workflow\.py|\$flow)['"]?\s+([a-z-]+)\b""", command)
+        if match:
+            return WORKFLOW_STAGES.get(match[1])
+        for script, stage in (("transcribe.py", "transcribing"), ("normalize.sh", "normalizing")):
+            if script in command and "--" in command:
                 return stage
-        return "command"
-    if kind == "mcp_tool_call":
-        return "covers" if "imagegen" in str(item.get("tool", "")) else "tool"
-    if kind == "agent_message":
-        return "response"
+    if item.get("type") == "mcp_tool_call" and "imagegen" in str(item.get("tool", "")):
+        return "covers"
     return None
+
+
+def record_update(state, fields, now):
+    # Persist only localizable activity keys. Never copy commands, model text or tool arguments.
+    stage = fields.get("activity")
+    if stage and stage != state.get("activity"):
+        recent = state.setdefault("recent", [])
+        recent.append({"at": now, "activity": stage})
+        del recent[:-5]
+    state.update(fields, updated=now)
 
 
 def run(args, state, update):
@@ -297,28 +322,32 @@ def run(args, state, update):
         command = [str(args.codex), "exec", "--json", "--skip-git-repo-check", "-C", str(root),
                    "--model", args.model, "-c", "model_reasoning_effort=" + json.dumps(args.effort),
                    "--output-schema", str(schema), "--output-last-message", str(final), "-"]
+        since = time.time_ns()
         with subprocess.Popen(command, cwd=root, env=launch_env(), stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             proc.stdin.write(prompt_for(source, folder, fingerprint, args.language).encode())
             proc.stdin.close()
             finished = False
             failure = ""
-            for event in stream_events(proc.stdout, folder):
+            for event in stream_events(proc.stdout, folder, since):
                 kind = event.get("type")
                 if kind == "turn.started":
                     update(phase="running", activity="turn")
                 elif kind == "turn.completed":
                     finished = True
-                    update(phase="checking", activity="checkingDrafts")
+                    update(phase="checking", activity="checkingResult")
                 elif kind == "turn.failed":
                     failure = str(event.get("error", {}).get("message", ""))[:350]
                     update(phase="checking", detail=failure, activity="stopping")
                 elif kind == "artifact" and state["phase"] == "running":
                     update(activity=event["stage"])
                 elif kind in {"item.started", "item.completed", "item.updated"} and state["phase"] == "running":
-                    stage = activity(event.get("item", {}))
+                    # Generic commands count as activity but must not hide the current step.
+                    stage = activity(event.get("item", {})) if kind == "item.started" else None
                     if stage:
                         update(activity=stage)
+                    elif time.time() - state["updated"] >= 5:
+                        update()
                 elif kind == "error":
                     failure = str(event.get("message", ""))[:350]
             code = proc.wait()
@@ -365,7 +394,7 @@ def main():
                  "model": args.model, "effort": args.effort, "platforms": []}
 
         def update(**fields):
-            state.update(fields, updated=time.time())
+            record_update(state, fields, time.time())
             if state["phase"] in {"failed", "attention", "completed", "noClip"} and state.get("fingerprint"):
                 save_json(Path(state["folder"]) / RECEIPT, state)
             save_json(args.support / "latest.json", state)
