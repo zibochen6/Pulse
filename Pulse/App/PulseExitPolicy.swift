@@ -9,9 +9,12 @@ struct PulseExitPolicy {
   var hasPendingWrites: Bool
   var focusSessionActive = false
   var clipJobActive = false
+  var toolboxOpen = false
+  var toolboxJobActive = false
 
   var canInstallAutomatically: Bool {
-    !popoverOpen && !settingsOpen && !hasUnsavedEdits && !hasPendingWrites && !focusSessionActive && !clipJobActive
+    !popoverOpen && !settingsOpen && !toolboxOpen && !hasUnsavedEdits && !hasPendingWrites
+      && !focusSessionActive && !clipJobActive && !toolboxJobActive
   }
   var requiresDiscardConfirmation: Bool { hasUnsavedEdits }
   var mustWaitForWrites: Bool { hasPendingWrites }

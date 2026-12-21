@@ -10,6 +10,11 @@ enum PulseApplicationMenu {
       keyEquivalent: ",")
     settings.target = target
     appMenu.addItem(settings)
+    let toolbox = NSMenuItem(
+      title: PulseLocalization.string("Toolbox…"), action: NSSelectorFromString("openToolbox:"),
+      keyEquivalent: "t")
+    toolbox.target = target
+    appMenu.addItem(toolbox)
     appMenu.addItem(.separator())
     let quit = NSMenuItem(
       title: PulseLocalization.string("Quit Pulse"), action: NSSelectorFromString("requestQuit:"),

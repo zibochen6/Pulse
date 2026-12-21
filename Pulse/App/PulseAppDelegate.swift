@@ -77,6 +77,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }()
   private let settingsPresentation = SettingsPresentation()
   private var settingsController: SettingsWindowController?
+  private lazy var toolboxPresentation = ToolboxPresentation(defaults: Self.runtimeDefaults)
+  private lazy var videoToGif = VideoToGifController(defaults: Self.runtimeDefaults)
+  private var toolboxController: ToolboxWindowController?
   private let interactionHolds = PopoverInteractionHolds()
   private var menuSubscriptions = Set<AnyCancellable>()
   private var menuLeases: [ObjectIdentifier: PopoverInteractionHolds.Lease] = [:]
@@ -194,6 +197,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .sink { [weak self] isRunning in
         if !isRunning { self?.updates.scheduleAutomaticInstallWhenIdle() }
       }
+    videoToGif.onActivityChanged = { [weak self] active in
+      if !active { self?.updates.scheduleAutomaticInstallWhenIdle() }
+    }
     networkStatus?.observePath()
     backgroundSubscription = config.$backgroundNetworkChecks.sink { [weak self] enabled in
       self?.networkStatus?.setBackgroundEnabled(enabled)
@@ -268,6 +274,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     credentialRefresh?.cancel()
     focusTimerSubscription?.cancel()
     focusTimer.cancel()
+    videoToGif.cancel()
     // A staged update is applied here when the user quits before restarting;
     // the installer does not relaunch in that case.
     updates.applyOnTerminate()
@@ -329,6 +336,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         onOpenSettings: { [weak self] destination, provider in
           self?.showSettings(destination, provider: provider)
         },
+        onOpenToolbox: { [weak self] in self?.showToolbox() },
         onRestartRequested: { [weak self] in self?.requestExit(restarting: true) },
         networkStatus: networkStatus, clips: clips, focusTimer: focusTimer,
         antigravityUsage: antigravityUsage,
@@ -392,7 +400,32 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       hasPendingWrites: localTasks.isSaving || localTasks.isUndoing
         || localPresentation.hasPendingSubmissions || todayPresentation.hasPendingSubmission
         || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite,
-      focusSessionActive: focusTimer.isRunning, clipJobActive: clips.snapshot.phase.isActive)
+      focusSessionActive: focusTimer.isRunning, clipJobActive: clips.snapshot.phase.isActive,
+      toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting)
+  }
+
+  @objc func openToolbox(_ sender: Any?) { showToolbox() }
+
+  private func showToolbox(_ tool: ToolboxTool? = nil) {
+    reopenIntent.clear()
+    toolboxPresentation.open(tool)
+    if toolboxController == nil {
+      let controller = ToolboxWindowController(
+        config: config,
+        presentation: toolboxPresentation,
+        rootView: ToolboxView(
+          config: config,
+          presentation: toolboxPresentation,
+          videoToGif: videoToGif
+        ))
+      controller.onOpenChanged = { [weak self] isOpen in
+        if !isOpen { self?.updates.scheduleAutomaticInstallWhenIdle() }
+      }
+      toolboxController = controller
+    }
+    toolboxController?.prepareToOpen()
+    if popover.isShown { hoverController.requestClose() }
+    toolboxController?.open()
   }
 
   @objc func openSettings(_ sender: Any?) { showSettings() }

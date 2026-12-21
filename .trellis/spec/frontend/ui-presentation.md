@@ -152,7 +152,8 @@ discarded. The decision belongs before `restartToUpdate()`.
 ## Home network status
 
 Keep the leading control on Home within 165 points. Preserve the positions of the
-four action buttons and the provider divider. The menu bar icon remains unchanged.
+five action buttons (recording, focus, quick copy, toolbox, settings) and the
+provider divider. The menu bar icon remains unchanged.
 The app delegate owns one network controller. Checks run only on Home unless
 the user enables background checks in General. Use a one-minute active interval,
 five minutes while idle or in low power mode with Home closed, and pause on sleep.
@@ -176,3 +177,27 @@ notifications opt-in. Only touch the existing OVERSEAS_V2 selector while Clash
 Verge owns a live rule-mode TUN with no system proxy. Recheck ownership before
 writes. Never start a tunnel or drive a client through simulated UI input.
 Longmao node changes remain manual. Sleep, pause and cancellation stop checks.
+
+## Toolbox window and Video to GIF
+
+`ToolboxWindowController` owns one singleton `720 × 520` native window styled
+like Settings (adaptive paper opacity over a behind-window `NSVisualEffectView`
+and shared `PulsePopoverFocus` monitoring). `ToolboxPresentation` owns the
+selected `ToolboxTool` and the persisted pin-on-top toggle (`toolboxPinnedOnTop`,
+default `true`, switching between `.floating` + `.moveToActiveSpace` and
+`.normal`) so Finder does not obscure the drop zone while dragging files.
+`PulseExitPolicy` blocks automatic updates whenever `toolboxOpen` or
+`toolboxJobActive` is true.
+
+The Video to GIF tool runs off the main actor through `VideoToGifConverter`,
+using a two-pass FFmpeg palette pipeline (`palettegen=stats_mode=diff` +
+Bayer `paletteuse=diff_mode=rectangle`) plus Gifsicle `-O3 --lossy` when
+available, keeping the post-optimized output only when valid (`GIF8` header)
+and strictly smaller. Pipe `stdout` (`-progress pipe:1`) is drained
+continuously and `stderr` writes to a temp file to prevent deadlocks; task
+cancellation terminates the active subprocess. If FFmpeg is unavailable, it
+falls back to `AVAssetImageGenerator` + `ImageIO` GIF encoding. Completed GIFs
+render in an `NSImageView` wrapper with `animates = !reduceMotion`, support
+drag-out, Show in Finder, Save As, and pasteboard copy carrying both file URL
+and raw `UTType.gif` bytes. Switching presets re-converts the current source
+reusing the generated output path.

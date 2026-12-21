@@ -141,8 +141,8 @@ final class DeepSeekRenderingTests: XCTestCase {
         let bitmap = try render(host, appearance: appearance)
         if index == 0 { reference = capture.frames; continue }
         for id in [
-          "openSettingsButton", "openQuickCopyButton", "focusTimerButton", "editRecordingButton",
-          "providerDivider",
+          "openSettingsButton", "openToolboxButton", "openQuickCopyButton", "focusTimerButton",
+          "editRecordingButton", "providerDivider",
         ] {
           XCTAssertEqual(try XCTUnwrap(capture.frames[id]), try XCTUnwrap(reference[id]), id)
         }
@@ -206,7 +206,7 @@ final class DeepSeekRenderingTests: XCTestCase {
         let bitmap = try render(host, appearance: appearance)
         let ids = [
           "openUsageButton", "openVIPUsageButton", "openDeepSeekUsageButton", "openSettingsButton",
-          "focusTimerButton", "editRecordingButton", "openQuickCopyButton",
+          "openToolboxButton", "focusTimerButton", "editRecordingButton", "openQuickCopyButton",
         ]
         XCTAssertEqual(Set(capture.frames.keys), Set(ids + ["providerDivider"]))
         for id in ids {
@@ -225,13 +225,15 @@ final class DeepSeekRenderingTests: XCTestCase {
         }
         let codex = try XCTUnwrap(capture.frames["openUsageButton"])
         let settings = try XCTUnwrap(capture.frames["openSettingsButton"])
+        let toolbox = try XCTUnwrap(capture.frames["openToolboxButton"])
         let focusTimer = try XCTUnwrap(capture.frames["focusTimerButton"])
         let clip = try XCTUnwrap(capture.frames["editRecordingButton"])
         let copy = try XCTUnwrap(capture.frames["openQuickCopyButton"])
         XCTAssertLessThanOrEqual(clip.maxX, focusTimer.minX)
         XCTAssertLessThanOrEqual(focusTimer.maxX, copy.minX)
-        XCTAssertLessThanOrEqual(copy.maxX, settings.minX)
-        for frame in [clip, focusTimer, copy] {
+        XCTAssertLessThanOrEqual(copy.maxX, toolbox.minX)
+        XCTAssertLessThanOrEqual(toolbox.maxX, settings.minX)
+        for frame in [clip, focusTimer, copy, toolbox] {
           XCTAssertEqual(frame.width, settings.width, accuracy: 1)
           XCTAssertEqual(frame.height, settings.height, accuracy: 0.5)
           XCTAssertEqual(frame.midY, settings.midY, accuracy: 0.5)

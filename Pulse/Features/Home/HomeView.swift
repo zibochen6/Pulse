@@ -32,6 +32,7 @@ struct HomeView: View {
   var onTaskEditingChanged: (Bool) -> Void = { _ in }
   var localPresentation = LocalTaskPresentation()
   var onOpenSettings: (SettingsDestination?, ProviderID?) -> Void = { _, _ in }
+  var onOpenToolbox: () -> Void = {}
   var onRestartRequested: () -> Void = {}
   var networkStatus: NetworkStatusController?
   var clips: ClipController?
@@ -150,6 +151,7 @@ struct HomeView: View {
         }
         HomeFocusButton(timer: focusTimer)
         if quickCopy != nil { quickCopyShortcut }
+        toolboxShortcut
       }
       Button {
         onOpenSettings(nil, nil)
@@ -180,6 +182,21 @@ struct HomeView: View {
     .accessibilityIdentifier("openQuickCopyButton")
     .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
       ["openQuickCopyButton": $0]
+    }
+  }
+
+  private var toolboxShortcut: some View {
+    Button(action: onOpenToolbox) {
+      Image(systemName: "wrench.and.screwdriver")
+        .font(.system(size: 13, weight: .medium))
+        .frame(width: 28, height: 28)
+    }
+    .buttonStyle(PulseIconButtonStyle(circular: true))
+    .help("Toolbox")
+    .accessibilityLabel("Open Toolbox")
+    .accessibilityIdentifier("openToolboxButton")
+    .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
+      ["openToolboxButton": $0]
     }
   }
 
