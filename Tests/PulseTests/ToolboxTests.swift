@@ -48,7 +48,11 @@ final class ToolboxTests: XCTestCase {
     let content = try XCTUnwrap(window.contentView)
     try await Task.sleep(for: .milliseconds(60))
     content.layoutSubtreeIfNeeded()
-    XCTAssertEqual(nativeMaterials(in: content).count, 1)
+    let materials = nativeMaterials(in: content)
+    XCTAssertEqual(materials.count, 1)
+    XCTAssertEqual(materials.first?.frame.size, ToolboxWindowController.contentSize)
+    XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
+    XCTAssertTrue(window.titlebarAppearsTransparent)
 
     config.setWindowTransparencyPercent(0)
     XCTAssertGreaterThan(window.backgroundColor.alphaComponent, 0.99)
@@ -333,6 +337,51 @@ final class ToolboxTests: XCTestCase {
         try png.write(
           to: outDir.appendingPathComponent("\(appearanceName.rawValue)-\(stateName).png"))
       }
+    }
+  }
+
+  func testHostedToolboxWindowCoversTitlebarInBothAppearances() async throws {
+    let suite = "PulseToolboxTitlebar.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let outDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "PulseTitlebarRender", isDirectory: true)
+    try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+    let runtime = PulseRuntimeServices(environment: ["PULSE_DISABLE_LIVE_USAGE": "1"])
+    let config = AppConfig(defaults: defaults, loginItemService: runtime.loginItemService)
+    config.setWindowTransparencyPercent(25)
+    let presentation = ToolboxPresentation(defaults: defaults)
+    let videoToGif = VideoToGifController(defaults: defaults, converter: MockVideoToGifConverter())
+    let controller = ToolboxWindowController(
+      config: config, presentation: presentation,
+      rootView: ToolboxView(config: config, presentation: presentation, videoToGif: videoToGif))
+    let window = try XCTUnwrap(controller.window)
+    window.ignoresMouseEvents = true
+    window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+    controller.open()
+    defer { controller.close() }
+
+    XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
+    XCTAssertTrue(window.titlebarAppearsTransparent)
+    let content = try XCTUnwrap(window.contentView)
+    try await Task.sleep(for: .milliseconds(60))
+
+    for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+      window.appearance = try XCTUnwrap(NSAppearance(named: appearanceName))
+      content.appearance = window.appearance
+      content.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+      content.cacheDisplay(in: content.bounds, to: bitmap)
+      let scaleX = CGFloat(bitmap.pixelsWide) / content.bounds.width
+      let scaleY = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+      let titlebarPixel = try XCTUnwrap(
+        bitmap.colorAt(x: Int(360 * scaleX), y: Int(14 * scaleY))?.usingColorSpace(.deviceRGB))
+      XCTAssertGreaterThan(titlebarPixel.alphaComponent, 0.4)
+      let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+      try png.write(
+        to: outDir.appendingPathComponent("toolbox-\(appearanceName.rawValue).png"))
     }
   }
 

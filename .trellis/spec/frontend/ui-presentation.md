@@ -182,7 +182,14 @@ Longmao node changes remain manual. Sleep, pause and cancellation stop checks.
 
 `ToolboxWindowController` owns one singleton `720 × 520` native window styled
 like Settings (adaptive paper opacity over a behind-window `NSVisualEffectView`
-and shared `PulsePopoverFocus` monitoring). `ToolboxPresentation` owns the
+and shared `PulsePopoverFocus` monitoring). Both `SettingsWindowController` and
+`ToolboxWindowController` use `.fullSizeContentView` with
+`titlebarAppearsTransparent = true` and extend the single behind-window
+`NSVisualEffectView` and adaptive paper tint through `.ignoresSafeArea()` /
+`ignoresSafeAreaEdges: .all` so native titlebars remain frosted and legible
+over any background. Views read `\.pulseHasWindowTitlebar` to draw a subtle
+1-point horizontal separator beneath the titlebar without adding a second tint
+layer. `ToolboxPresentation` owns the
 selected `ToolboxTool` and the persisted pin-on-top toggle (`toolboxPinnedOnTop`,
 default `true`, switching between `.floating` + `.moveToActiveSpace` and
 `.normal`) so Finder does not obscure the drop zone while dragging files.

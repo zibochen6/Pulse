@@ -14,19 +14,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
   init<Content: View>(config: AppConfig? = nil, rootView: Content) {
     let window = NSWindow(
       contentRect: NSRect(origin: .zero, size: Self.contentSize),
-      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = PulseLocalization.string("Pulse Settings")
+    window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     super.init(window: window)
-    let content = rootView.frame(width: Self.contentSize.width, height: Self.contentSize.height)
+    let content = rootView.frame(maxWidth: .infinity, maxHeight: .infinity)
       .environment(\.pulsePopoverFocus, focus)
-    window.contentViewController = NSHostingController(
+    let hostingController = NSHostingController(
       rootView:
         content
         .environment(\.pulseHasNativeBackdrop, config != nil)
+        .environment(\.pulseHasWindowTitlebar, true)
         .background {
-          if let config { SettingsWindowBackdrop(config: config) }
+          if let config { SettingsWindowBackdrop(config: config).ignoresSafeArea() }
         })
+    hostingController.sizingOptions = []
+    window.contentViewController = hostingController
     window.setContentSize(Self.contentSize)
     window.center()
     window.delegate = self

@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
   @ObservedObject var config: AppConfig
   @Environment(\.pulseHasNativeBackdrop) private var hasNativeBackdrop
+  @Environment(\.pulseHasWindowTitlebar) private var hasWindowTitlebar
   @Environment(\.pulseReduceMotion) private var reduceMotion
   @ObservedObject var deepSeekConfiguration: DeepSeekConfiguration
   @ObservedObject var vipConfiguration: VIPConfiguration
@@ -74,11 +75,15 @@ struct SettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .frame(
-      width: SettingsWindowController.contentSize.width,
-      height: SettingsWindowController.contentSize.height
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      if hasWindowTitlebar {
+        Rectangle().fill(PulseDesignTokens.border.opacity(0.65)).frame(height: 1)
+      }
+    }
+    .background(
+      PulseDesignTokens.background.opacity(paperOpacity), ignoresSafeAreaEdges: .all
     )
-    .background(PulseDesignTokens.background.opacity(paperOpacity))
     .environment(\.pulsePaperOpacity, paperOpacity)
     .foregroundStyle(PulseDesignTokens.ink)
     .tint(PulseDesignTokens.accent)
@@ -146,7 +151,7 @@ struct SettingsView: View {
 
   private var sidebar: some View {
     VStack(spacing: 7) {
-      PulseBrandMark(size: 42).padding(.bottom, 9)
+      PulseBrandMark(size: 42).padding(.bottom, hasWindowTitlebar ? 5 : 9)
       ForEach(SettingsDestination.allCases) { destination in
         let selected = presentation.destination == destination
         Button {
@@ -179,7 +184,7 @@ struct SettingsView: View {
         .buttonStyle(.borderless).font(.system(size: 12))
         .padding(.vertical, 8).accessibilityIdentifier("quitPulseButton")
     }
-    .padding(.horizontal, 8).padding(.vertical, 18).frame(width: 108)
+    .padding(.horizontal, 8).padding(.vertical, hasWindowTitlebar ? 12 : 18).frame(width: 108)
   }
 
   private func subtitle(for destination: SettingsDestination) -> String {

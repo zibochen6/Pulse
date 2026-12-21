@@ -19,19 +19,24 @@ final class ToolboxWindowController: NSWindowController, NSWindowDelegate {
   ) {
     let window = NSWindow(
       contentRect: NSRect(origin: .zero, size: Self.contentSize),
-      styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+      styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+      backing: .buffered, defer: false)
     window.title = PulseLocalization.string("Pulse Toolbox")
+    window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     super.init(window: window)
 
-    let content = rootView.frame(width: Self.contentSize.width, height: Self.contentSize.height)
+    let content = rootView.frame(maxWidth: .infinity, maxHeight: .infinity)
       .environment(\.pulsePopoverFocus, focus)
-    window.contentViewController = NSHostingController(
+    let hostingController = NSHostingController(
       rootView: content
         .environment(\.pulseHasNativeBackdrop, config != nil)
+        .environment(\.pulseHasWindowTitlebar, true)
         .background {
-          if let config { ToolboxWindowBackdrop(config: config) }
+          if let config { ToolboxWindowBackdrop(config: config).ignoresSafeArea() }
         })
+    hostingController.sizingOptions = []
+    window.contentViewController = hostingController
     window.setContentSize(Self.contentSize)
     window.center()
     window.delegate = self
@@ -122,7 +127,7 @@ private struct ToolboxVisualEffect: NSViewRepresentable, Equatable {
     let view = NSVisualEffectView()
     view.material = .sidebar
     view.blendingMode = .behindWindow
-    view.state = .followsWindowActiveState
+    view.state = .active
     view.isHidden = !isVisible
     return view
   }

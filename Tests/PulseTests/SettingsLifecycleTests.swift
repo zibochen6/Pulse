@@ -204,6 +204,8 @@ final class SettingsLifecycleTests: XCTestCase {
     XCTAssertEqual(materials.count, 1)
     XCTAssertEqual(materials.first?.blendingMode, .behindWindow)
     XCTAssertEqual(materials.first?.frame.size, SettingsWindowController.contentSize)
+    XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
+    XCTAssertTrue(window.titlebarAppearsTransparent)
 
     XCTAssertFalse(window.isOpaque)
     XCTAssertEqual(window.backgroundColor.alphaComponent, 0)
@@ -218,6 +220,57 @@ final class SettingsLifecycleTests: XCTestCase {
     XCTAssertEqual(window.backgroundColor.alphaComponent, 0)
     XCTAssertTrue(controller.window === window)
     XCTAssertEqual(window.contentView?.frame.size, SettingsWindowController.contentSize)
+  }
+
+  func testHostedSettingsWindowCoversTitlebarInBothAppearances() async throws {
+    let suite = "PulseSettingsTitlebar.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let outDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "PulseTitlebarRender", isDirectory: true)
+    try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+    let runtime = PulseRuntimeServices(environment: ["PULSE_DISABLE_LIVE_USAGE": "1"])
+    let config = AppConfig(defaults: defaults, loginItemService: runtime.loginItemService)
+    config.setWindowTransparencyPercent(25)
+    let localTasks = LocalTaskController(
+      store: LocalTaskStore(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")))
+    let settings = SettingsView(
+      config: config,
+      deepSeekConfiguration: DeepSeekConfiguration(secretStore: runtime.secretStore),
+      vipConfiguration: VIPConfiguration(secretStore: runtime.secretStore),
+      localTasks: localTasks,
+      updates: makeInactiveUpdateController(defaults: defaults),
+      onDeepSeekCredentialsChanged: {}, onVIPCredentialsChanged: {}, onQuit: {})
+    let controller = SettingsWindowController(config: config, rootView: settings)
+    let window = try XCTUnwrap(controller.window)
+    window.ignoresMouseEvents = true
+    window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+    controller.open()
+    defer { controller.close() }
+
+    XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
+    XCTAssertTrue(window.titlebarAppearsTransparent)
+    let content = try XCTUnwrap(window.contentView)
+    try await Task.sleep(for: .milliseconds(60))
+
+    for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+      window.appearance = try XCTUnwrap(NSAppearance(named: appearanceName))
+      content.appearance = window.appearance
+      content.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+      content.cacheDisplay(in: content.bounds, to: bitmap)
+      let scaleX = CGFloat(bitmap.pixelsWide) / content.bounds.width
+      let scaleY = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+      let titlebarPixel = try XCTUnwrap(
+        bitmap.colorAt(x: Int(360 * scaleX), y: Int(14 * scaleY))?.usingColorSpace(.deviceRGB))
+      XCTAssertGreaterThan(titlebarPixel.alphaComponent, 0.4)
+      let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+      try png.write(
+        to: outDir.appendingPathComponent("settings-\(appearanceName.rawValue).png"))
+    }
   }
 
   func testFocusOutlineFollowsTabNavigationAndClearsOnMouseClick() throws {

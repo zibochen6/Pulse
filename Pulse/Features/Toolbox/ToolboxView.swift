@@ -5,6 +5,7 @@ struct ToolboxView: View {
   @ObservedObject var presentation: ToolboxPresentation
   @ObservedObject var videoToGif: VideoToGifController
   @Environment(\.pulseHasNativeBackdrop) private var hasNativeBackdrop
+  @Environment(\.pulseHasWindowTitlebar) private var hasWindowTitlebar
   @Environment(\.pulseReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -16,11 +17,15 @@ struct ToolboxView: View {
       toolContent(for: presentation.selectedTool)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .frame(
-      width: ToolboxWindowController.contentSize.width,
-      height: ToolboxWindowController.contentSize.height
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      if hasWindowTitlebar {
+        Rectangle().fill(PulseDesignTokens.border.opacity(0.65)).frame(height: 1)
+      }
+    }
+    .background(
+      PulseDesignTokens.background.opacity(paperOpacity), ignoresSafeAreaEdges: .all
     )
-    .background(PulseDesignTokens.background.opacity(paperOpacity))
     .environment(\.pulsePaperOpacity, paperOpacity)
     .foregroundStyle(PulseDesignTokens.ink)
     .tint(PulseDesignTokens.accent)
@@ -131,7 +136,9 @@ struct ToolboxView: View {
         Rectangle().fill(PulseDesignTokens.border).frame(height: 1)
           .padding(.top, 6)
       }
-      .padding(24)
+      .padding(.horizontal, 24)
+      .padding(.top, hasWindowTitlebar ? 18 : 24)
+      .padding(.bottom, 16)
 
       PopoverContentTransition(page: tool) {
         Group {

@@ -13,6 +13,10 @@ private struct PulsePaperOpacityKey: EnvironmentKey {
   static let defaultValue = 1.0
 }
 
+private struct PulseWindowTitlebarKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
 extension EnvironmentValues {
   var pulseReduceMotionOverride: Bool? {
     get { self[PulseReduceMotionOverrideKey.self] }
@@ -29,6 +33,11 @@ extension EnvironmentValues {
   var pulsePaperOpacity: Double {
     get { self[PulsePaperOpacityKey.self] }
     set { self[PulsePaperOpacityKey.self] = newValue }
+  }
+
+  var pulseHasWindowTitlebar: Bool {
+    get { self[PulseWindowTitlebarKey.self] }
+    set { self[PulseWindowTitlebarKey.self] = newValue }
   }
 }
 
