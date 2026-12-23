@@ -33,6 +33,9 @@ final class LocalTaskController: ObservableObject {
   private var pendingCreationIDs = Set<UUID>()
 
   private let store: any LocalTaskStoring
+  var onTaskCompletionChanged: ((LocalTask, Date?, String, Bool, Date) -> Void)?
+  var onTaskUpdated: ((LocalTask, String) -> Void)?
+  var onTagRenamed: ((UUID, String, [LocalTask]) -> Void)?
   private var appliedObservation: ContinuousClock.Instant?
   private var activeSaves = 0
   private var issuedOperation = 0
@@ -74,10 +77,14 @@ final class LocalTaskController: ObservableObject {
     guard !pendingCreationIDs.contains(intentID) else { return false }
     pendingCreationIDs.insert(intentID)
     defer { pendingCreationIDs.remove(intentID) }
-    return await perform(
+    let saved = await perform(
       .saveTask(
         id: id, text: text, tagIDs: tagIDs, newTagNames: newTagNames, repeatsDaily: repeatsDaily,
         creationID: creationID))
+    if saved, let id, let updated = document?.tasks.first(where: { $0.id == id }) {
+      onTaskUpdated?(updated, groupName(for: updated))
+    }
+    return saved
   }
 
   /// Register pending at the click boundary; duplicate clicks cannot queue a
@@ -169,7 +176,13 @@ final class LocalTaskController: ObservableObject {
   }
 
   func renameTag(id: UUID, name: String) async -> Bool {
-    await perform(.renameTag(id: id, name: name))
+    let saved = await perform(.renameTag(id: id, name: name))
+    if saved {
+      let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      let resolved = document?.tags.first(where: { $0.id == id })?.name ?? trimmed
+      onTagRenamed?(id, resolved, document?.tasks ?? [])
+    }
+    return saved
   }
   func deleteTag(id: UUID) async -> Bool {
     let taskIDs = Set(document?.tasks.filter { $0.tagIDs.contains(id) }.map(\.id) ?? [])
@@ -211,6 +224,7 @@ final class LocalTaskController: ObservableObject {
     guard let task = document?.tasks.first(where: { $0.id == taskID }),
       !pendingTaskIDs.contains(taskID)
     else { return nil }
+    let previousLastCompletedDay = task.lastCompletedDay
     pendingTaskIDs.insert(taskID)
     let operation = nextOperation()
     beginSaving()
@@ -227,12 +241,26 @@ final class LocalTaskController: ObservableObject {
       } else {
         mutation = .setCompleted(taskID: taskID, completed: completed)
       }
-      _ = await performMutation(
+      let saved = await performMutation(
         mutation, operation: operation,
         completionIntent: LocalTaskCompletionIntent(
           taskID: taskID, completed: completed, repeatsDaily: task.repeatsDaily,
           completedAt: completedAt))
+      if saved {
+        let updated = document?.tasks.first(where: { $0.id == taskID }) ?? task
+        onTaskCompletionChanged?(
+          updated, previousLastCompletedDay, groupName(for: updated), completed, completedAt)
+      }
     }
+  }
+
+  private func groupName(for task: LocalTask) -> String {
+    if let tagID = task.tagIDs.first,
+      let tag = document?.tags.first(where: { $0.id == tagID })
+    {
+      return tag.name
+    }
+    return PulseLocalization.string("Todo")
   }
 
   private func matching(_ tasks: [LocalTask], filter: LocalTaskFilter) -> [LocalTask] {

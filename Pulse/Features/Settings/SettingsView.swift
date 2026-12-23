@@ -24,6 +24,7 @@ struct SettingsView: View {
   var onTaskEditingChanged: (Bool) -> Void
   var clips: ClipController?
   var todayBridge: TodayTaskBridge?
+  var completionLog: TaskCompletionLogController?
   @StateObject private var editing = PulseEditingRegistry()
 
   init(
@@ -40,7 +41,8 @@ struct SettingsView: View {
     localPresentation: LocalTaskPresentation? = nil,
     onRestartRequested: @escaping () -> Void = {},
     onReturnToDraft: @escaping () -> Void = {},
-    clips: ClipController? = nil, todayBridge: TodayTaskBridge? = nil
+    clips: ClipController? = nil, todayBridge: TodayTaskBridge? = nil,
+    completionLog: TaskCompletionLogController? = nil
   ) {
     self.config = config
     self.deepSeekConfiguration = deepSeekConfiguration
@@ -62,6 +64,7 @@ struct SettingsView: View {
     self.onReturnToDraft = onReturnToDraft
     self.clips = clips
     self.todayBridge = todayBridge
+    self.completionLog = completionLog
   }
 
   var body: some View {
@@ -91,7 +94,7 @@ struct SettingsView: View {
       config.refreshLoginItemStatus()
       vipConfiguration.refresh()
       deepSeekConfiguration.refresh()
-      if todayBridge?.isEnabled != true { Task { await localTasks.refresh() } }
+      Task { await localTasks.refresh() }
     }
     .onChange(of: editing.isEditing) { onTaskEditingChanged($0) }
     .onDisappear {
@@ -382,7 +385,17 @@ struct SettingsView: View {
 
   @ViewBuilder private var tasksContent: some View {
     if let todayBridge {
-      TodayTasksSettings(bridge: todayBridge, localSettings: localTagSettings)
+      ScrollView {
+        TodayTasksSettings(
+          bridge: todayBridge, completionLog: completionLog, localSettings: localTagSettings)
+      }
+    } else if let completionLog {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          TaskCompletionLogSettingsCard(controller: completionLog, vaultConnected: false)
+          localTagSettings
+        }
+      }
     } else {
       localTagSettings
     }
@@ -391,6 +404,8 @@ struct SettingsView: View {
   private var localTagSettings: LocalTagSettingsView {
     LocalTagSettingsView(
       controller: localTasks, presentation: localPresentation,
+      isTodayPaired: todayBridge?.isEnabled == true,
+      embedsOwnScrollView: todayBridge == nil && completionLog == nil,
       onEditingChanged: { editing.set(source: "tagEditor", editing: $0) },
       onReturnToDraft: onReturnToDraft)
   }
@@ -520,6 +535,7 @@ private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) ->
 @MainActor
 private struct TodayTasksSettings: View {
   @ObservedObject var bridge: TodayTaskBridge
+  var completionLog: TaskCompletionLogController?
   let localSettings: LocalTagSettingsView
   @State private var busy = false
   @State private var errorMessage: String?
@@ -527,7 +543,11 @@ private struct TodayTasksSettings: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       settingsCard { connectionSettings }
-      if !bridge.isEnabled { localSettings }
+      if let completionLog {
+        TaskCompletionLogSettingsCard(
+          controller: completionLog, vaultConnected: bridge.isEnabled)
+      }
+      localSettings
     }
   }
 
@@ -616,6 +636,121 @@ private struct TodayTasksSettings: View {
         try await action()
       } catch {
         errorMessage = error.localizedDescription
+      }
+    }
+  }
+}
+
+@MainActor
+private struct TaskCompletionLogSettingsCard: View {
+  @ObservedObject var controller: TaskCompletionLogController
+  let vaultConnected: Bool
+  @State private var subpathDraft = ""
+
+  var body: some View {
+    settingsCard {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Label("Completed Task Review Log", systemImage: "doc.text")
+              .font(.system(size: PulseDesignTokens.label, weight: .semibold))
+              .foregroundStyle(.primary)
+            Text(
+              "Completed tasks are archived monthly (YYYY-MM.md). Unchecking removes the entry automatically; deleting a completed task keeps the history."
+            )
+            .font(.system(size: PulseDesignTokens.caption))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 8)
+          Toggle(
+            "Record completed tasks to Markdown",
+            isOn: Binding(get: { controller.isEnabled }, set: { controller.setEnabled($0) })
+          )
+          .labelsHidden()
+          .toggleStyle(.switch)
+          .accessibilityIdentifier("taskCompletionLogToggle")
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 8) {
+          if let directory = controller.effectiveDirectoryURL {
+            Text(directory.path)
+              .font(.system(size: PulseDesignTokens.caption))
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              .truncationMode(.middle)
+              .help(directory.path)
+              .accessibilityIdentifier("taskCompletionLogFolderPath")
+          } else {
+            Text("No knowledge base folder selected")
+              .font(.system(size: PulseDesignTokens.caption))
+              .foregroundStyle(.secondary)
+              .accessibilityIdentifier("taskCompletionLogFolderPath")
+          }
+          if controller.isUsingVaultDefault {
+            HStack(spacing: 8) {
+              TextField(
+                TaskCompletionLogController.defaultRelativeSubpath, text: $subpathDraft
+              )
+              .textFieldStyle(.roundedBorder)
+              .font(.system(size: PulseDesignTokens.caption))
+              .onSubmit { _ = controller.setRelativeSubpath(subpathDraft) }
+              .accessibilityIdentifier("taskCompletionLogSubpathField")
+              Button("Save") { _ = controller.setRelativeSubpath(subpathDraft) }
+                .buttonStyle(PulseActionButtonStyle())
+                .disabled(subpathDraft == controller.relativeSubpath)
+            }
+          }
+          HStack(spacing: 8) {
+            Button("Choose folder…", action: chooseFolder)
+              .buttonStyle(PulseActionButtonStyle())
+              .accessibilityIdentifier("chooseTaskCompletionLogFolder")
+            if controller.customFolderURL != nil && vaultConnected {
+              Button("Use vault default") {
+                controller.resetToVaultDefault()
+                subpathDraft = controller.relativeSubpath
+              }
+              .buttonStyle(PulseActionButtonStyle())
+              .accessibilityIdentifier("resetTaskCompletionLogFolder")
+            }
+            if let directory = controller.effectiveDirectoryURL {
+              Button("Show in Finder") {
+                try? FileManager.default.createDirectory(
+                  at: directory, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(directory)
+              }
+              .buttonStyle(PulseActionButtonStyle())
+              .accessibilityIdentifier("revealTaskCompletionLogFolder")
+            }
+          }
+        }
+        if let error = controller.lastError {
+          PulseErrorBanner(message: error, accessibilityIdentifier: "taskCompletionLogError") {
+            Button("Dismiss") { controller.dismissError() }
+          }
+        }
+      }
+    }
+    .onAppear { subpathDraft = controller.relativeSubpath }
+    .onChange(of: controller.relativeSubpath) { subpathDraft = $0 }
+  }
+
+  private func chooseFolder() {
+    let panel = NSOpenPanel()
+    panel.title = PulseLocalization.string("Choose review log folder")
+    panel.prompt = PulseLocalization.string("Select folder")
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    if let current = controller.effectiveDirectoryURL { panel.directoryURL = current }
+    if let window = NSApp.keyWindow {
+      panel.beginSheetModal(for: window) { response in
+        if response == .OK, let url = panel.url { controller.setCustomFolder(url) }
+      }
+    } else {
+      panel.begin { response in
+        if response == .OK, let url = panel.url { controller.setCustomFolder(url) }
       }
     }
   }

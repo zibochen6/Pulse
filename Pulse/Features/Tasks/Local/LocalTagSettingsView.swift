@@ -6,6 +6,8 @@ import SwiftUI
 struct LocalTagSettingsView: View {
   @ObservedObject var controller: LocalTaskController
   @ObservedObject var presentation: LocalTaskPresentation
+  var isTodayPaired = false
+  var embedsOwnScrollView = true
   var onEditingChanged: (Bool) -> Void = { _ in }
   var onReturnToDraft: () -> Void = {}
   var onSelectTag: ((UUID?) -> Void)?
@@ -47,43 +49,13 @@ struct LocalTagSettingsView: View {
         )
         .padding(.horizontal, -PulseDesignTokens.contentInset)
       }
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 8) {
-          if presentation.tagSearch.isEmpty {
-            HStack(spacing: 10) {
-              Image(systemName: "tray").foregroundStyle(PulseDesignTokens.accent)
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Todo").font(.system(size: 13, weight: .medium))
-                Text("Default list · Cannot be renamed or removed")
-                  .font(.system(size: 12)).foregroundStyle(.secondary)
-              }
-              Spacer(minLength: 0)
-              if let onSelectTag {
-                Button("Open") { onSelectTag(nil) }.buttonStyle(PulseActionButtonStyle())
-              }
-            }
-            .padding(12)
-            .pulsePaper(PulseDesignTokens.taskPaper)
-          }
-          if controller.isLoading {
-            Label {
-              Text("Loading tags")
-            } icon: {
-              PulseBusyGlyph(isBusy: true) { Image(systemName: "tag") }
-                .frame(width: 16, height: 16).accessibilityHidden(true)
-            }
-            .font(.system(size: 12)).foregroundStyle(.secondary).padding()
-          } else if visibleTags.isEmpty {
-            Text(
-              LocalizedStringKey(
-                tags.isEmpty ? "Create your first tag to organize tasks." : "No matching tags")
-            )
-            .font(.system(size: 13)).foregroundStyle(.secondary).padding(12)
-          }
-          ForEach(visibleTags) { tag in tagRow(tag) }
-        }
+      if embedsOwnScrollView {
+        ScrollView { tagListContent }
+          .accessibilityIdentifier("localTagManagerList")
+      } else {
+        tagListContent
+          .accessibilityIdentifier("localTagManagerList")
       }
-      .accessibilityIdentifier("localTagManagerList")
       if let message = controller.errorMessage {
         PulseErrorBanner(message: message) {
           Button("Dismiss") { controller.dismissError() }
@@ -101,6 +73,53 @@ struct LocalTagSettingsView: View {
         presentation.reconcileTags(tags)
         presentation.reconcileTagOrder(tags)
       }
+    }
+  }
+
+  private var tagListContent: some View {
+    let visibleTags = filteredTags
+    return LazyVStack(alignment: .leading, spacing: 8) {
+      if presentation.tagSearch.isEmpty {
+        HStack(spacing: 10) {
+          Image(systemName: isTodayPaired ? "calendar" : "tray")
+            .foregroundStyle(PulseDesignTokens.accent)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(
+              LocalizedStringKey(isTodayPaired ? "Today Tasks" : "Todo")
+            )
+            .font(.system(size: 13, weight: .medium))
+            Text(
+              LocalizedStringKey(
+                isTodayPaired
+                  ? "Synced with Obsidian · Default list"
+                  : "Default list · Cannot be renamed or removed")
+            )
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 0)
+          if let onSelectTag {
+            Button("Open") { onSelectTag(nil) }.buttonStyle(PulseActionButtonStyle())
+          }
+        }
+        .padding(12)
+        .pulsePaper(PulseDesignTokens.taskPaper)
+      }
+      if controller.isLoading {
+        Label {
+          Text("Loading tags")
+        } icon: {
+          PulseBusyGlyph(isBusy: true) { Image(systemName: "tag") }
+            .frame(width: 16, height: 16).accessibilityHidden(true)
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary).padding()
+      } else if visibleTags.isEmpty {
+        Text(
+          LocalizedStringKey(
+            tags.isEmpty ? "Create your first tag to organize tasks." : "No matching tags")
+        )
+        .font(.system(size: 13)).foregroundStyle(.secondary).padding(12)
+      }
+      ForEach(visibleTags) { tag in tagRow(tag) }
     }
   }
 

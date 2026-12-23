@@ -78,7 +78,13 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   corner fold and completion count, and includes the perimeter's insets in
   the short-list height reported to the popover.
 - Preserve task list order and drafts. Keep the composer outside the scrolling
-  rows. Quick Copy rows show
+  rows. When paired with Obsidian, `HomeTaskLists` keeps the shared `TaskTagBar`
+  pinned above Today Tasks (default tab labeled Today Tasks, custom tag tabs
+  alongside it) and keeps `LocalDeletionUndoBar` visible across tabs. Today
+  habit rows display a muted repeat badge and omit delete actions. Switching to
+  any custom tag restores the full popover height; Settings → Tasks always shows
+  Obsidian pairing, the completion review log card, and custom tag management.
+  Quick Copy rows show
   saved names and reserve the trailing confirmation slot so the copy label
   can change without shifting the row or its actions.
 - English/zh-Hans resources follow system language. Localize computed strings

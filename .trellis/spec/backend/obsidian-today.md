@@ -3,11 +3,13 @@
 ## Scope and ownership
 
 The desktop Personal Dashboard plugin owns the Today Tasks projection and its
-writeback to Markdown. After pairing, Pulse displays only Today Tasks, including
-while Obsidian is unavailable. Each app's storage remains separate. Disconnecting
-the vault restores access to Pulse's native Todo and tag lists. Day boundaries
-follow the Mac's local calendar date. Pending adds take the day of their first
-writeback. Targeted changes require the task to still be in that day's plan.
+writeback to Markdown. After pairing, Today Tasks occupies the pinned first tab
+of Pulse's shared task tag bar alongside the user's independent local tag lists
+(such as Work or Notes), including while Obsidian is unavailable. Each app's
+storage remains separate. Disconnecting the vault restores the default local
+Todo tab. Day boundaries follow the Mac's local calendar date. Pending adds take
+the day of their first writeback. Targeted changes require the task to still be
+in that day's plan.
 
 ## Local protocol
 
@@ -32,7 +34,9 @@ The plugin alone atomically replaces `board.json`. It contains `version: 1`,
 `code`. When the plugin has a usable snapshot it also includes both `day`
 (Gregorian YYYY-MM-DD) and `tasks`. Tasks carry an opaque SHA-256 `id`
 derived from the dashboard task key, `title`, `completed`, and `source`
-(`quick` or `project`). Allowed issue codes are `sourceUnavailable`,
+(`quick`, `project`, or `habit`). Habit rows are scheduled from
+`看板/习惯/设置.md`, support bidirectional `complete` check-ins (written to
+`看板/习惯/记录/YYYY-MM.md`), and reject `delete` with `unsafeDelete`. Allowed issue codes are `sourceUnavailable`,
 `protocolMismatch` and `storageUnavailable`. Receipts use `applied`,
 `conflict`, `expired`, `unsafeDelete` or `invalid`.
 
@@ -65,6 +69,32 @@ reusing a decoded client document.
   drafts across Home, Settings and dismissal. Unsaved drafts and short local
   writes participate in the app's exit/update policy. Durable queued writes
   don't prevent relaunch.
+
+## Monthly completion review log
+
+`TaskCompletionLogController` and the serial `TaskCompletionLogStore` actor
+archive completed tasks (both local custom tag lists and paired Today Tasks,
+including habits) into monthly Markdown files (`YYYY-MM.md`) inside the
+configured folder (default `<vault>/看板/待办复盘`, overridable via a relative
+vault subpath or custom directory).
+
+- Entries use invisible HTML comment anchors (`<!-- pulse:... -->`):
+  `local:<taskUUID>` for non-repeating local tasks,
+  `local:<taskUUID>:<YYYY-MM-DD>` for daily repeating tasks, and
+  `today:<id>:<YYYY-MM-DD>` / `habit:<id>:<YYYY-MM-DD>` for Today rows.
+- Days are ordered newest-first (`## YYYY-MM-DD`) and grouped under
+  `### <groupName>`. Only anchored lines and empty parent headings created by
+  removing those lines are touched; frontmatter and hand-written notes remain
+  intact.
+- Unchecking a task removes its matching entry (including across day/month
+  boundaries via `Application Support/Pulse/completion-log-index.json`) and
+  prunes empty `###` / `##` headings.
+- Deleting a completed task, deleting a tag list, removing a Today task in
+  Obsidian, or daily repeat reset on the next day **preserves** historical log
+  entries.
+- Writes verify regular-file/directory types via `lstat` (rejecting symlinks),
+  use atomic replacement with read-back byte checks, and participate in
+  `PulseExitPolicy.hasPendingWrites`.
 
 ## Verification
 

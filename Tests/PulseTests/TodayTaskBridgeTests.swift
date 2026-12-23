@@ -475,6 +475,102 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertEqual(bridge.tasks.first?.title, "Quick")
   }
 
+  func testUnifiedTagBarRendersTodayHabitsAndCustomTagsInBothAppearances() async throws {
+    let fixture = try fixture()
+    let name = "PulseUnifiedTagBar.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root, now: { fixture.now })
+    try await bridge.connect(to: fixture.makeVault("Unified UI"))
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let habit = TodayBridgeRecordedTask(
+      id: String(repeating: "h", count: 64), title: "阅读 30 分钟", completed: false, source: .habit)
+    let doneQuick = TodayBridgeRecordedTask(
+      id: fixture.quick.id, title: "整理本周文档", completed: true, source: .quick)
+    try fixture.publish(vault, tasks: [habit, doneQuick])
+    await bridge.refresh()
+    XCTAssertEqual(bridge.tasks.map(\.source), [.habit, .quick])
+
+    let localTasks = LocalTaskController(
+      store: LocalTaskStore(fileURL: fixture.directory.appendingPathComponent("tasks.json")))
+    await localTasks.refresh()
+    let workID = UUID()
+    let noteID = UUID()
+    let createdWork = await localTasks.createTag(id: workID, name: "工作")
+    let createdNote = await localTasks.createTag(id: noteID, name: "备忘")
+    let savedWorkTask = await localTasks.saveTask(
+      id: nil, text: "发布版本", tagIDs: [workID], newTagNames: [])
+    XCTAssertTrue(createdWork)
+    XCTAssertTrue(createdNote)
+    XCTAssertTrue(savedWorkTask)
+    let localPresentation = LocalTaskPresentation()
+    let todayPresentation = TodayTaskPresentation()
+
+    let view = HomeTaskLists(
+      bridge: bridge, presentation: todayPresentation, localTasks: localTasks,
+      localPresentation: localPresentation, onEditingChanged: { _ in }, onManageTags: {}
+    ).background(PulseDesignTokens.background)
+
+    let size = NSSize(width: HomeView.popoverSize.width, height: 340)
+    let host = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "zh-Hans")))
+    let window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.contentView = host
+    window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+    window.orderFront(nil)
+    defer { window.close() }
+
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "PulseTodayDashboardRender")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    for (label, filter) in [("today", LocalTaskFilter.untagged), ("work", LocalTaskFilter.tag(workID))] {
+      localPresentation.selectedFilter = filter
+      for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(25))
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+          to: directory.appendingPathComponent("unified-\(label)-\(appearance.rawValue).png"))
+      }
+    }
+
+    // Also render Settings → Tasks with pairing, review log, and custom tag management.
+    let config = AppConfig(defaults: defaults, loginItemService: TodayRenderLoginItems())
+    let logController = TaskCompletionLogController(
+      defaults: defaults,
+      store: TaskCompletionLogStore(indexURL: fixture.directory.appendingPathComponent("idx.json")),
+      vaultURLProvider: { vault.url })
+    let settings = SettingsView(
+      config: config,
+      deepSeekConfiguration: DeepSeekConfiguration(secretStore: TodayRenderSecrets()),
+      vipConfiguration: VIPConfiguration(secretStore: TodayRenderSecrets()),
+      localTasks: localTasks, updates: makeInactiveUpdateController(defaults: defaults),
+      destination: .tasks,
+      onDeepSeekCredentialsChanged: {}, onVIPCredentialsChanged: {}, onQuit: {},
+      localPresentation: localPresentation, todayBridge: bridge, completionLog: logController)
+    let settingsSize = NSSize(width: 720, height: 560)
+    let settingsHost = NSHostingView(
+      rootView: settings.environment(\.locale, Locale(identifier: "zh-Hans")))
+    window.setContentSize(settingsSize)
+    window.contentView = settingsHost
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+      window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+      settingsHost.layoutSubtreeIfNeeded()
+      try await Task.sleep(for: .milliseconds(25))
+      let bitmap = try XCTUnwrap(
+        settingsHost.bitmapImageRepForCachingDisplay(in: settingsHost.bounds))
+      settingsHost.cacheDisplay(in: settingsHost.bounds, to: bitmap)
+      try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+        to: directory.appendingPathComponent("settings-tasks-\(appearance.rawValue).png"))
+    }
+  }
+
   private func fixture() throws -> BridgeFixture {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("PulseToday-\(UUID())", isDirectory: true)
@@ -529,4 +625,16 @@ private struct BridgeFixture {
     let data = try JSONEncoder().encode(snapshot)
     try data.write(to: channel(vault).appendingPathComponent("board.json"), options: .atomic)
   }
+}
+
+private struct TodayRenderSecrets: SecretStoring {
+  func read(account: String) throws -> String? { nil }
+  func save(_ secret: String, account: String) throws {}
+  func delete(account: String) throws {}
+}
+
+@MainActor
+private final class TodayRenderLoginItems: LoginItemManaging {
+  var status: LoginItemStatus { .notRegistered }
+  func setEnabled(_ enabled: Bool) throws {}
 }

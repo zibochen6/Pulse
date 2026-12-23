@@ -60,6 +60,17 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     live: Self.runtimeServices.permitsLiveAccess)
   private lazy var clipNotifications = ClipNotifications()
   private let todayPresentation = TodayTaskPresentation()
+  private lazy var completionLog: TaskCompletionLogController = {
+    let indexURL =
+      Self.runtimeServices.permitsLiveAccess
+      ? TaskCompletionLogStore.defaultIndexURL
+      : FileManager.default.temporaryDirectory.appendingPathComponent(
+        "PulseTestHost-\(ProcessInfo.processInfo.processIdentifier)/completion-log-index.json")
+    return TaskCompletionLogController(
+      defaults: Self.runtimeDefaults,
+      store: TaskCompletionLogStore(indexURL: indexURL),
+      vaultURLProvider: { [weak self] in self?.todayBridge.vaultURL })
+  }()
   private lazy var quickCopy: QuickCopyController = {
     let live = Self.runtimeServices.permitsLiveAccess
     let directory =
@@ -191,6 +202,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     }
     configureStatusItem()
     observeMenuInteractions()
+    configureCompletionLog()
     todayBridge.start()
 
     focusTimerSubscription = focusTimer.$isRunning.dropFirst()
@@ -382,8 +394,35 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     }
   }
 
+  private func configureCompletionLog() {
+    localTasks.onTaskCompletionChanged = { [weak self] task, previousDay, groupName, completed, date
+      in
+      self?.completionLog.handleLocalCompletion(
+        task: task, previousLastCompletedDay: previousDay, groupName: groupName,
+        completed: completed, at: date)
+    }
+    localTasks.onTaskUpdated = { [weak self] task, groupName in
+      self?.completionLog.handleLocalTaskUpdated(task: task, groupName: groupName)
+    }
+    localTasks.onTagRenamed = { [weak self] tagID, newName, tasks in
+      self?.completionLog.handleLocalTagRenamed(tagID: tagID, newName: newName, tasks: tasks)
+    }
+    todayBridge.onTaskCompletionChanged = { [weak self] task, day, completed, date in
+      self?.completionLog.handleTodayCompletion(
+        task: task, day: day, completed: completed, at: date)
+    }
+    todayBridge.onConnectedSnapshot = { [weak self] day, tasks in
+      self?.completionLog.handleTodayConnectedSnapshot(day: day, tasks: tasks)
+    }
+  }
+
   private func matchesCurrentLayout(_ layout: HomeView.PopoverLayout) -> Bool {
-    layout.page == pages.page && layout.vault == todayBridge.vaultURL
+    let isShowingToday =
+      todayBridge.vaultURL != nil
+      && localPresentation.selectedFilter == .untagged
+      && localPresentation.editDraft == nil
+    return layout.page == pages.page && layout.vault == todayBridge.vaultURL
+      && layout.isShowingToday == isShowingToday
       && layout.stagedVersion == updates.stagedRelease?.version
   }
 
@@ -399,7 +438,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         || settingsPresentation.hasUnsavedEdits || quickCopy.hasUnsavedEdits,
       hasPendingWrites: localTasks.isSaving || localTasks.isUndoing
         || localPresentation.hasPendingSubmissions || todayPresentation.hasPendingSubmission
-        || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite,
+        || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite
+        || completionLog.hasPendingWrite,
       focusSessionActive: focusTimer.isRunning, clipJobActive: clips.snapshot.phase.isActive,
       toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting)
   }
@@ -454,7 +494,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
             self.pages.showHome()
             self.showPopover(from: PopoverReopenIntent.Source(event: NSApp.currentEvent))
           },
-          clips: clips, todayBridge: todayBridge
+          clips: clips, todayBridge: todayBridge, completionLog: completionLog
         ))
     }
     // Establish activity before closing the popover: the updater cannot see a
@@ -602,13 +642,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     hoverController.beginOpening()
     // Keyboard users can open and navigate with the cursor elsewhere.
     interactionHolds.set(.keyboardNavigation, active: viaKeyboard)
-    let taskEditorActive: Bool
-    if let vault = todayBridge.vaultURL {
-      taskEditorActive = todayPresentation.isEditing(in: vault)
-    } else {
-      taskEditorActive = localPresentation.isInteractionActive
-    }
-    interactionHolds.set(.taskEditor, active: taskEditorActive)
+    let todayActive = todayBridge.vaultURL.map { todayPresentation.isEditing(in: $0) } ?? false
+    interactionHolds.set(.taskEditor, active: localPresentation.isInteractionActive || todayActive)
     hoverController.setDismissalSuspended(interactionHolds.isActive)
     updateDisplayAccessibility()
     isPopoverPresenting = true
@@ -650,12 +685,11 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     }
     if todayBridge.isEnabled {
       Task { [weak self] in await self?.todayBridge.refresh() }
-    } else {
-      Task { [weak self] in
-        await self?.localTasks.refresh()
-        // Re-arm local repeats when their list is opened.
-        await self?.localTasks.resetRepeatingTasks()
-      }
+    }
+    Task { [weak self] in
+      await self?.localTasks.refresh()
+      // Re-arm local repeats whenever the panel is opened.
+      await self?.localTasks.resetRepeatingTasks()
     }
   }
 

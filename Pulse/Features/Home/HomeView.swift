@@ -7,6 +7,7 @@ struct HomeView: View {
   struct PopoverLayout: Equatable {
     let page: PopoverPage
     let vault: URL?
+    let isShowingToday: Bool
     let stagedVersion: UpdateVersion?
     let size: NSSize
   }
@@ -30,7 +31,7 @@ struct HomeView: View {
   let onVIPCredentialsChanged: () -> Void
   let onQuit: () -> Void
   var onTaskEditingChanged: (Bool) -> Void = { _ in }
-  var localPresentation = LocalTaskPresentation()
+  @ObservedObject var localPresentation: LocalTaskPresentation = LocalTaskPresentation()
   var onOpenSettings: (SettingsDestination?, ProviderID?) -> Void = { _, _ in }
   var onOpenToolbox: () -> Void = {}
   var onRestartRequested: () -> Void = {}
@@ -52,19 +53,28 @@ struct HomeView: View {
     return NSSize(width: popoverSize.width, height: min(popoverSize.height, ceil(header + tasks)))
   }
 
+  private var isShowingToday: Bool {
+    todayBridge?.vaultURL != nil
+      && localPresentation.selectedFilter == .untagged
+      && localPresentation.editDraft == nil
+  }
+
   private var popoverLayout: PopoverLayout {
     let vault = todayBridge?.vaultURL
+    let showingToday = isShowingToday
     let stagedVersion = updates.stagedRelease?.version
     let size: NSSize
     if onPopoverLayoutChanged != nil,
-      pages.page == .home, hidesUpdateBanner || stagedVersion == nil,
+      pages.page == .home, showingToday, hidesUpdateBanner || stagedVersion == nil,
       let measurement = todayMeasurement, measurement.vault == vault
     {
       size = Self.sizeForToday(header: homeHeaderHeight, tasks: measurement.height)
     } else {
       size = Self.popoverSize
     }
-    return PopoverLayout(page: pages.page, vault: vault, stagedVersion: stagedVersion, size: size)
+    return PopoverLayout(
+      page: pages.page, vault: vault, isShowingToday: showingToday,
+      stagedVersion: stagedVersion, size: size)
   }
 
   var body: some View {
@@ -257,6 +267,7 @@ struct HomeView: View {
     Group {
       LocalTagSettingsView(
         controller: localTasks, presentation: localPresentation,
+        isTodayPaired: todayBridge?.isEnabled == true,
         onEditingChanged: onTaskEditingChanged,
         onReturnToDraft: { pages.showHome() },
         onSelectTag: { id in

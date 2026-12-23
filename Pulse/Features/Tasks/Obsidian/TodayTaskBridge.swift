@@ -14,6 +14,9 @@ final class TodayTaskBridge: ObservableObject {
   @Published private(set) var hasPendingWrite = false
 
   var isEnabled: Bool { vaultURL != nil }
+  var currentDay: String? { day }
+  var onTaskCompletionChanged: ((TodayBridgeTask, String, Bool, Date) -> Void)?
+  var onConnectedSnapshot: ((String, [TodayBridgeTask]) -> Void)?
 
   private let defaults: UserDefaults
   private let storage: TodayBridgeStorage
@@ -144,6 +147,7 @@ final class TodayTaskBridge: ObservableObject {
     let (task, day) = try target(taskID)
     guard task.completed != completed else { return }
     try await enqueue(.targeting(task, day: day, kind: .complete, completed: completed))
+    onTaskCompletionChanged?(task, day, completed, .now)
   }
 
   func delete(taskID: String) async throws {
@@ -215,6 +219,10 @@ final class TodayTaskBridge: ObservableObject {
     if state.tasks != tasks { tasks = state.tasks }
     if state.operations.count != pendingCount { pendingCount = state.operations.count }
     if state.failures != failures { failures = state.failures }
+    if state.connection == .connected, let day = state.day {
+      let confirmed = state.tasks.filter { !$0.isPending }
+      if !confirmed.isEmpty { onConnectedSnapshot?(day, confirmed) }
+    }
   }
 
   private func reset(to vault: TodayBridgeVault?) {

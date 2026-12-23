@@ -12,6 +12,7 @@ enum TodayBridgeConnection: Equatable, Sendable {
 enum TodayBridgeSource: String, Codable, Sendable {
   case quick
   case project
+  case habit
 }
 
 struct TodayBridgeTask: Equatable, Identifiable, Sendable {

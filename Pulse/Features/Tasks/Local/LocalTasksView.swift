@@ -469,10 +469,10 @@ struct LocalTasksView: View {
   @ObservedObject var presentation: LocalTaskPresentation
   let onEditingChanged: (Bool) -> Void
   var onManageTags: () -> Void = {}
-  @State private var tagScrollButtons = TagScrollMetrics.Buttons()
-  @State private var dropCoordinator = TagBarDropCoordinator()
+  var showsTagBar = true
+  var showsUndoBar = true
+  var isTodayPaired = false
   @State private var rowHeight: CGFloat?
-  @Environment(\.pulseReduceMotion) private var reduceMotion
 
   private var isInteracting: Bool { presentation.isInteractionActive }
 
@@ -486,13 +486,16 @@ struct LocalTasksView: View {
             set: { value in
               guard presentation.editDraft?.creationID == draft.creationID else { return }
               presentation.editDraft = value
-            })
+            }),
+          isTodayPaired: isTodayPaired
         )
         .transition(.identity)
       } else {
         taskList
       }
-      LocalDeletionUndoBar(controller: controller, presentation: presentation)
+      if showsUndoBar {
+        LocalDeletionUndoBar(controller: controller, presentation: presentation)
+      }
     }
     .onAppear {
       if let tags = controller.document?.tags {
@@ -521,11 +524,15 @@ struct LocalTasksView: View {
 
   private var taskList: some View {
     VStack(spacing: 0) {
-      tagBar(controller.document?.tags ?? [])
-        .disabled(controller.document == nil)
+      if showsTagBar {
+        TaskTagBar(
+          controller: controller, presentation: presentation,
+          onEditingChanged: onEditingChanged, onManageTags: onManageTags)
+          .disabled(controller.document == nil)
+      }
       switch controller.initialLoadState {
       case .loaded:
-        if presentation.tagIntent != nil {
+        if showsTagBar && presentation.tagIntent != nil {
           LocalTagEntry(controller: controller, presentation: presentation)
         }
         errorBanner.padding(.horizontal, PulseDesignTokens.contentInset)
@@ -566,9 +573,23 @@ struct LocalTasksView: View {
   private var taskScrollView: some View {
     let filter = presentation.selectedFilter
     let tasks = controller.tasks(matching: filter)
+    let completedCount = tasks.count(where: \.completed)
     let measuresRows = tasks.count < 12
     let emptyMessage = filter == .untagged ? "No tasks yet" : "No tasks in this tag"
     return VStack(spacing: 2) {
+      if !tasks.isEmpty {
+        HStack(spacing: 4) {
+          Spacer(minLength: 0)
+          Text("Completed")
+          let progress = "\(completedCount)/\(tasks.count)"
+          Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
+        }
+        .font(.system(size: PulseDesignTokens.caption, weight: .medium))
+        .foregroundStyle(PulseDesignTokens.muted)
+        .padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("localTaskCompletionSummary")
+      }
       ScrollViewReader { proxy in
         ScrollView {
           LocalTaskRows(
@@ -611,16 +632,47 @@ struct LocalTasksView: View {
     }
   }
 
-  private func tagBar(_ tags: [TaskTag]) -> some View {
+  @ViewBuilder private var errorBanner: some View {
+    if let failure = controller.completionFailures.values.sorted(by: {
+      $0.taskID.uuidString < $1.taskID.uuidString
+    }).first {
+      PulseErrorBanner(message: failure.message, accessibilityIdentifier: "localTaskError") {
+        Button("Try again") { controller.retryCompletion(failure) }
+        Button("Dismiss") { controller.dismissCompletionFailure(taskID: failure.taskID) }
+      }
+    }
+    if let message = controller.errorMessage {
+      PulseErrorBanner(message: message, accessibilityIdentifier: "localTaskSaveError") {
+        Button("Reload") { Task { await controller.refresh() } }.disabled(controller.isLoading)
+        Button("Dismiss") { controller.dismissError() }
+      }
+    }
+  }
+}
+
+@MainActor
+struct TaskTagBar: View {
+  @ObservedObject var controller: LocalTaskController
+  @ObservedObject var presentation: LocalTaskPresentation
+  var defaultTabTitle: String = PulseLocalization.string("Todo")
+  var defaultTabHelp: String = PulseLocalization.string("Default list · Tasks without a tag")
+  let onEditingChanged: (Bool) -> Void
+  var onManageTags: () -> Void = {}
+  @State private var tagScrollButtons = TagScrollMetrics.Buttons()
+  @State private var dropCoordinator = TagBarDropCoordinator()
+  @Environment(\.pulseReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let tags = controller.document?.tags ?? []
     let displayed = presentation.displayOrder(tags)
     let tagIDs = displayed.map(\.id)
-    return HStack(spacing: 4) {
+    HStack(spacing: 4) {
       PulsePillTab(
-        title: "Todo", isSelected: presentation.selectedFilter == .untagged,
+        title: defaultTabTitle, isSelected: presentation.selectedFilter == .untagged,
         action: { presentation.selectedFilter = .untagged }
       )
       .fixedSize(horizontal: true, vertical: false)
-      .help("Default list · Tasks without a tag")
+      .help(defaultTabHelp)
       .accessibilityIdentifier("localTaskFilter.todo")
       .anchorPreference(key: LocalTagBarBoundsKey.self, value: .bounds) { ["todo": $0] }
       ScrollViewReader { proxy in
@@ -640,7 +692,7 @@ struct LocalTasksView: View {
             .coordinateSpace(name: TagBarGeometry.spaceName)
             .onPreferenceChange(TagBarGeometryKey.self) { geometry in
               var measured = geometry
-              measured.todoMidX = 0  // Todo is pinned outside this scrollable coordinate space.
+              measured.todoMidX = 0  // Default tab is pinned outside this scrollable coordinate space.
               presentation.tagBarGeometry = measured
             }
             .background { NativeTagScrollMetricsReader(onChange: updateTagScrollMetrics) }
@@ -873,23 +925,6 @@ struct LocalTasksView: View {
     Task {
       let saved = await controller.moveTag(id: tag.id, toIndex: toIndex)
       presentation.finishTagMove(saved: saved, tags: controller.document?.tags ?? [])
-    }
-  }
-
-  @ViewBuilder private var errorBanner: some View {
-    if let failure = controller.completionFailures.values.sorted(by: {
-      $0.taskID.uuidString < $1.taskID.uuidString
-    }).first {
-      PulseErrorBanner(message: failure.message, accessibilityIdentifier: "localTaskError") {
-        Button("Try again") { controller.retryCompletion(failure) }
-        Button("Dismiss") { controller.dismissCompletionFailure(taskID: failure.taskID) }
-      }
-    }
-    if let message = controller.errorMessage {
-      PulseErrorBanner(message: message, accessibilityIdentifier: "localTaskSaveError") {
-        Button("Reload") { Task { await controller.refresh() } }.disabled(controller.isLoading)
-        Button("Dismiss") { controller.dismissError() }
-      }
     }
   }
 }
@@ -1272,12 +1307,13 @@ private struct LocalTaskOptions: View {
   @Binding var draft: LocalTaskDraft
   var onFocusChanged: (Bool) -> Void = { _ in }
   var onCancel: (() -> Void)?
+  var defaultListTitle: String = PulseLocalization.string("Todo")
   @State private var tagFocusRequest: UUID?
 
   private var listName: String {
     draft.newTagNames.first ?? controller.document?.tags.first(where: {
       $0.id == draft.selectedTagID
-    })?.name ?? "Todo"
+    })?.name ?? defaultListTitle
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -1285,13 +1321,17 @@ private struct LocalTaskOptions: View {
         Text("List").foregroundStyle(.secondary)
         Spacer(minLength: 12)
         Menu {
-          Button {
-            draft.choose(nil)
-          } label: {
-            if draft.selectedTagID == nil && draft.newTagNames.isEmpty {
-              Label("Todo", systemImage: "checkmark")
-            } else {
-              Text("Todo")
+          if defaultListTitle == PulseLocalization.string("Todo")
+            || (draft.selectedTagID == nil && draft.newTagNames.isEmpty)
+          {
+            Button {
+              draft.choose(nil)
+            } label: {
+              if draft.selectedTagID == nil && draft.newTagNames.isEmpty {
+                Label(defaultListTitle, systemImage: "checkmark")
+              } else {
+                Text(defaultListTitle)
+              }
             }
           }
           ForEach(controller.document?.tags ?? []) { tag in
@@ -1358,6 +1398,7 @@ private struct LocalTaskEditor: View {
   @ObservedObject var controller: LocalTaskController
   @ObservedObject var presentation: LocalTaskPresentation
   @Binding var draft: LocalTaskDraft
+  var isTodayPaired = false
   private var isSubmitting: Bool { presentation.submittingIDs.contains(draft.creationID) }
   @FocusState private var textFocused: Bool
   var body: some View {
@@ -1392,7 +1433,10 @@ private struct LocalTaskEditor: View {
             .modifier(TaskPaper())
             .focused($textFocused).accessibilityLabel("Task text")
             .accessibilityIdentifier("localTaskTextField")
-          LocalTaskOptions(controller: controller, draft: $draft)
+          LocalTaskOptions(
+            controller: controller, draft: $draft,
+            defaultListTitle: isTodayPaired
+              ? PulseLocalization.string("Today Tasks") : PulseLocalization.string("Todo"))
           if let error = controller.errorMessage {
             Text(error).font(.caption).foregroundStyle(.red).fixedSize(
               horizontal: false, vertical: true)

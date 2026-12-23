@@ -121,20 +121,93 @@ final class TodayTaskPresentation: ObservableObject {
 struct HomeTaskLists: View {
   @ObservedObject var bridge: TodayTaskBridge
   @ObservedObject var presentation: TodayTaskPresentation
-  let localTasks: LocalTaskController
-  let localPresentation: LocalTaskPresentation
+  @ObservedObject var localTasks: LocalTaskController
+  @ObservedObject var localPresentation: LocalTaskPresentation
   let onEditingChanged: (Bool) -> Void
   let onManageTags: () -> Void
   var onTodayHeight: (URL?, CGFloat?) -> Void = { _, _ in }
+  @State private var tagBarHeight: CGFloat = 40
+
+  private var showingToday: Bool {
+    bridge.vaultURL != nil
+      && localPresentation.selectedFilter == .untagged
+      && localPresentation.editDraft == nil
+  }
+
+  private func reportEditing() {
+    let todayActive = bridge.vaultURL.map { presentation.isEditing(in: $0) } ?? false
+    onEditingChanged(todayActive || localPresentation.isInteractionActive)
+  }
 
   var body: some View {
     if let vault = bridge.vaultURL {
-      TodayTasksView(
-        vault: vault, bridge: bridge, presentation: presentation,
-        onEditingChanged: onEditingChanged,
-        onHeight: { onTodayHeight(vault, $0) }
-      )
-      .id(vault)
+      VStack(spacing: 0) {
+        if localPresentation.editDraft == nil {
+          TaskTagBar(
+            controller: localTasks,
+            presentation: localPresentation,
+            defaultTabTitle: PulseLocalization.string("Today Tasks"),
+            defaultTabHelp: PulseLocalization.string("Obsidian Today Tasks · Daily plan and habits"),
+            onEditingChanged: { _ in reportEditing() },
+            onManageTags: onManageTags
+          )
+          .disabled(localTasks.document == nil)
+          .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+            if height > 0, height != tagBarHeight { tagBarHeight = height }
+          }
+          if localPresentation.tagIntent != nil {
+            LocalTagEntry(controller: localTasks, presentation: localPresentation)
+          }
+        }
+        if showingToday {
+          TodayTasksView(
+            vault: vault, bridge: bridge, presentation: presentation,
+            showsStandaloneHeading: false,
+            externalTopBarHeight: tagBarHeight,
+            onEditingChanged: { _ in reportEditing() },
+            onHeight: { onTodayHeight(vault, $0) }
+          )
+          .id(vault)
+        } else {
+          LocalTasksView(
+            controller: localTasks, presentation: localPresentation,
+            onEditingChanged: { _ in reportEditing() },
+            onManageTags: onManageTags,
+            showsTagBar: false,
+            showsUndoBar: false,
+            isTodayPaired: true
+          )
+          .onAppear { onTodayHeight(vault, nil) }
+        }
+        LocalDeletionUndoBar(controller: localTasks, presentation: localPresentation)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .onAppear {
+        if let tags = localTasks.document?.tags {
+          localPresentation.reconcileTags(tags)
+          localPresentation.reconcileTagOrder(tags)
+        }
+        reportEditing()
+      }
+      .task {
+        if localTasks.document == nil { await localTasks.refresh() }
+        await localTasks.resetRepeatingTasks()
+      }
+      .onChange(of: localTasks.document?.tags) { tags in
+        if let tags {
+          localPresentation.reconcileTags(tags)
+          localPresentation.reconcileTagOrder(tags)
+        }
+      }
+      .onChange(of: localPresentation.isInteractionActive) { _ in reportEditing() }
+      .onChange(of: showingToday) { isToday in
+        if !isToday { onTodayHeight(vault, nil) }
+      }
+      .onDisappear {
+        localPresentation.clearComposerFocus()
+        localPresentation.endTagDrag()
+        onEditingChanged(false)
+      }
     } else {
       LocalTasksView(
         controller: localTasks, presentation: localPresentation,
@@ -150,10 +223,13 @@ private struct TodayTasksView: View {
   let vault: URL
   @ObservedObject var bridge: TodayTaskBridge
   @ObservedObject var presentation: TodayTaskPresentation
+  var showsStandaloneHeading = true
+  var externalTopBarHeight: CGFloat = 0
   let onEditingChanged: (Bool) -> Void
   let onHeight: (CGFloat?) -> Void
   @State private var rowHeight: CGFloat?
   @State private var footerHeight: CGFloat?
+  @State private var cardHeaderHeight: CGFloat = 0
   private static let headingLabelHeight: CGFloat = 28
   private static let headingInset: CGFloat = 6
   private static let bottomInset: CGFloat = 8
@@ -168,15 +244,26 @@ private struct TodayTasksView: View {
   private var canMeasureCompactHeight: Bool { bridge.tasks.count + bridge.failures.count < 12 }
   private var compactHeight: CGFloat? {
     guard canMeasureCompactHeight, let rowHeight, let footerHeight else { return nil }
-    return Self.headingHeight + rowHeight
+    let topHeight = showsStandaloneHeading ? Self.headingHeight : externalTopBarHeight
+    let embeddedHeader = showsStandaloneHeading ? 0 : cardHeaderHeight
+    let topPadding: CGFloat = showsStandaloneHeading ? 0 : 4
+    return topHeight + topPadding + embeddedHeader + rowHeight
       + footerHeight + TaskPaper.contentInset * 2 + Self.bottomInset
   }
 
   var body: some View {
     let measuresRows = canMeasureCompactHeight
     VStack(spacing: 0) {
-      heading
+      if showsStandaloneHeading { heading }
       VStack(spacing: 0) {
+        if !showsStandaloneHeading {
+          completionSummary
+            .onGeometryChange(for: CGFloat.self) { geometry in
+              ceil(geometry.size.height)
+            } action: { height in
+              if height != cardHeaderHeight { cardHeaderHeight = height }
+            }
+        }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 3) { rows }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -198,6 +285,7 @@ private struct TodayTasksView: View {
       .padding(TaskPaper.contentInset)
       .modifier(TaskPaper(folded: true))
       .padding(.horizontal, PulseDesignTokens.contentInset)
+      .padding(.top, showsStandaloneHeading ? 0 : 4)
       .padding(.bottom, Self.bottomInset)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -212,6 +300,22 @@ private struct TodayTasksView: View {
       presentation.clearComposerFocus(in: vault)
       onEditingChanged(false)
     }
+  }
+
+  private var completionSummary: some View {
+    let completed = bridge.tasks.count(where: \.completed)
+    return HStack(spacing: 4) {
+      Spacer(minLength: 0)
+      Text("Completed")
+      let progress = "\(completed)/\(bridge.tasks.count)"
+      Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
+    }
+    .font(.system(size: PulseDesignTokens.caption, weight: .medium))
+    .foregroundStyle(PulseDesignTokens.muted)
+    .padding(.trailing, 10)
+    .padding(.bottom, 4)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("todayTasksCompletionSummary")
   }
 
   private var heading: some View {
@@ -388,6 +492,7 @@ private struct TodayTaskRow: View {
   @FocusState private var deleteFocused: Bool
 
   private var isEditable: Bool { canQueue && !task.isPending }
+  private var canDelete: Bool { task.source != .habit }
   private var deleteTitle: String { task.source == .quick ? "Delete task" : "Remove from Today" }
 
   var body: some View {
@@ -414,21 +519,30 @@ private struct TodayTaskRow: View {
         .animation(
           reduceMotion ? nil : PulseDesignTokens.completionAnimation, value: task.completed)
       ZStack {
-        Button(action: onDelete) {
-          Image(systemName: task.source == .quick ? "trash" : "calendar.badge.minus")
-            .font(.system(size: 12)).foregroundStyle(.secondary)
+        if canDelete {
+          Button(action: onDelete) {
+            Image(systemName: task.source == .quick ? "trash" : "calendar.badge.minus")
+              .font(.system(size: 12)).foregroundStyle(.secondary)
+          }
+          .buttonStyle(PulseIconButtonStyle()).disabled(!isEditable)
+          .focused($deleteFocused)
+          .opacity(!task.isPending && (hovered || deleteFocused) ? 1 : 0)
+          .animation(reduceMotion ? nil : PulseDesignTokens.hoverAnimation, value: hovered)
+          .accessibilityHidden(task.isPending)
+          .help(PulseLocalization.string(deleteTitle))
+          .accessibilityLabel(
+            PulseLocalization.format(
+              task.source == .quick ? "Delete task: %@" : "Remove from Today: %@", task.title)
+          )
+          .accessibilityIdentifier("deleteTodayTaskButton.\(task.id)")
+        } else if !task.isPending {
+          Image(systemName: "repeat")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(PulseDesignTokens.muted)
+            .help(PulseLocalization.string("Daily habit"))
+            .accessibilityLabel(PulseLocalization.string("Daily habit"))
+            .accessibilityIdentifier("todayHabitBadge.\(task.id)")
         }
-        .buttonStyle(PulseIconButtonStyle()).disabled(!isEditable)
-        .focused($deleteFocused)
-        .opacity(!task.isPending && (hovered || deleteFocused) ? 1 : 0)
-        .animation(reduceMotion ? nil : PulseDesignTokens.hoverAnimation, value: hovered)
-        .accessibilityHidden(task.isPending)
-        .help(PulseLocalization.string(deleteTitle))
-        .accessibilityLabel(
-          PulseLocalization.format(
-            task.source == .quick ? "Delete task: %@" : "Remove from Today: %@", task.title)
-        )
-        .accessibilityIdentifier("deleteTodayTaskButton.\(task.id)")
         if task.isPending {
           Image(systemName: "clock").font(.system(size: 12))
             .foregroundStyle(.secondary)
@@ -441,11 +555,13 @@ private struct TodayTaskRow: View {
     .contentShape(Rectangle())
     .onHover { hovered = $0 }
     .contextMenu {
-      Button(
-        PulseLocalization.string(deleteTitle),
-        role: task.source == .quick ? .destructive : nil, action: onDelete
-      )
-      .disabled(!isEditable)
+      if canDelete {
+        Button(
+          PulseLocalization.string(deleteTitle),
+          role: task.source == .quick ? .destructive : nil, action: onDelete
+        )
+        .disabled(!isEditable)
+      }
     }
   }
 }
