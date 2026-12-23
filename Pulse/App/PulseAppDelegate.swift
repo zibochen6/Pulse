@@ -417,12 +417,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }
 
   private func matchesCurrentLayout(_ layout: HomeView.PopoverLayout) -> Bool {
-    let isShowingToday =
-      todayBridge.vaultURL != nil
-      && localPresentation.selectedFilter == .untagged
-      && localPresentation.editDraft == nil
-    return layout.page == pages.page && layout.vault == todayBridge.vaultURL
-      && layout.isShowingToday == isShowingToday
+    layout.page == pages.page && layout.vault == todayBridge.vaultURL
+      && layout.filter == localPresentation.selectedFilter
       && layout.stagedVersion == updates.stagedRelease?.version
   }
 

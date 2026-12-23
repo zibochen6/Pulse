@@ -126,7 +126,10 @@ struct HomeTaskLists: View {
   let onEditingChanged: (Bool) -> Void
   let onManageTags: () -> Void
   var onTodayHeight: (URL?, CGFloat?) -> Void = { _, _ in }
+  var onHeight: ((CGFloat?) -> Void)? = nil
   @State private var tagBarHeight: CGFloat = 40
+  @State private var tagEntryHeight: CGFloat = 0
+  @State private var undoBarHeight: CGFloat = 0
 
   private var showingToday: Bool {
     bridge.vaultURL != nil
@@ -134,9 +137,20 @@ struct HomeTaskLists: View {
       && localPresentation.editDraft == nil
   }
 
+  private var externalChromeHeight: CGFloat {
+    let entry = localPresentation.tagIntent == nil ? 0 : tagEntryHeight
+    let undo = localTasks.deletionHistory.isEmpty ? 0 : undoBarHeight
+    return tagBarHeight + entry + undo
+  }
+
   private func reportEditing() {
     let todayActive = bridge.vaultURL.map { presentation.isEditing(in: $0) } ?? false
     onEditingChanged(todayActive || localPresentation.isInteractionActive)
+  }
+
+  private func reportHeight(_ height: CGFloat?, for vault: URL) {
+    onTodayHeight(vault, height)
+    onHeight?(height)
   }
 
   var body: some View {
@@ -157,15 +171,18 @@ struct HomeTaskLists: View {
           }
           if localPresentation.tagIntent != nil {
             LocalTagEntry(controller: localTasks, presentation: localPresentation)
+              .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                if height != tagEntryHeight { tagEntryHeight = height }
+              }
           }
         }
         if showingToday {
           TodayTasksView(
             vault: vault, bridge: bridge, presentation: presentation,
             showsStandaloneHeading: false,
-            externalTopBarHeight: tagBarHeight,
+            externalTopBarHeight: externalChromeHeight,
             onEditingChanged: { _ in reportEditing() },
-            onHeight: { onTodayHeight(vault, $0) }
+            onHeight: { reportHeight($0, for: vault) }
           )
           .id(vault)
         } else {
@@ -175,11 +192,15 @@ struct HomeTaskLists: View {
             onManageTags: onManageTags,
             showsTagBar: false,
             showsUndoBar: false,
-            isTodayPaired: true
+            isTodayPaired: true,
+            externalChromeHeight: externalChromeHeight,
+            onHeight: { reportHeight($0, for: vault) }
           )
-          .onAppear { onTodayHeight(vault, nil) }
         }
         LocalDeletionUndoBar(controller: localTasks, presentation: localPresentation)
+          .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+            if height != undoBarHeight { undoBarHeight = height }
+          }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .onAppear {
@@ -187,6 +208,8 @@ struct HomeTaskLists: View {
           localPresentation.reconcileTags(tags)
           localPresentation.reconcileTagOrder(tags)
         }
+        if localPresentation.tagIntent == nil { tagEntryHeight = 0 }
+        if localTasks.deletionHistory.isEmpty { undoBarHeight = 0 }
         reportEditing()
       }
       .task {
@@ -199,10 +222,16 @@ struct HomeTaskLists: View {
           localPresentation.reconcileTagOrder(tags)
         }
       }
-      .onChange(of: localPresentation.isInteractionActive) { _ in reportEditing() }
-      .onChange(of: showingToday) { isToday in
-        if !isToday { onTodayHeight(vault, nil) }
+      .onChange(of: localPresentation.tagIntent == nil) { hidden in
+        if hidden { tagEntryHeight = 0 }
       }
+      .onChange(of: localTasks.deletionHistory.isEmpty) { empty in
+        if empty { undoBarHeight = 0 }
+      }
+      .onChange(of: localPresentation.editDraft != nil) { editing in
+        if editing { reportHeight(nil, for: vault) }
+      }
+      .onChange(of: localPresentation.isInteractionActive) { _ in reportEditing() }
       .onDisappear {
         localPresentation.clearComposerFocus()
         localPresentation.endTagDrag()
@@ -211,9 +240,12 @@ struct HomeTaskLists: View {
     } else {
       LocalTasksView(
         controller: localTasks, presentation: localPresentation,
-        onEditingChanged: onEditingChanged, onManageTags: onManageTags
+        onEditingChanged: onEditingChanged, onManageTags: onManageTags,
+        onHeight: {
+          onTodayHeight(nil, nil)
+          onHeight?($0)
+        }
       )
-      .onAppear { onTodayHeight(nil, nil) }
     }
   }
 }
@@ -232,7 +264,7 @@ private struct TodayTasksView: View {
   @State private var cardHeaderHeight: CGFloat = 0
   private static let headingLabelHeight: CGFloat = 28
   private static let headingInset: CGFloat = 6
-  private static let bottomInset: CGFloat = 8
+  private static let bottomInset: CGFloat = 10
   private static var headingHeight: CGFloat {
     headingLabelHeight + 2 * headingInset
   }
@@ -251,21 +283,41 @@ private struct TodayTasksView: View {
       + footerHeight + TaskPaper.contentInset * 2 + Self.bottomInset
   }
 
+  private var statusTint: Color {
+    switch bridge.connection {
+    case .connected: PulseDesignTokens.success
+    case .waiting, .off: PulseDesignTokens.warning
+    case .sourceUnavailable, .protocolMismatch, .storageUnavailable: PulseDesignTokens.destructive
+    }
+  }
+
+  private var statusTitle: String {
+    bridge.connection == .connected
+      ? PulseLocalization.string("Synced")
+      : bridge.connection.todayTaskMessage
+  }
+
   var body: some View {
     let measuresRows = canMeasureCompactHeight
     VStack(spacing: 0) {
       if showsStandaloneHeading { heading }
       VStack(spacing: 0) {
         if !showsStandaloneHeading {
-          completionSummary
-            .onGeometryChange(for: CGFloat.self) { geometry in
-              ceil(geometry.size.height)
-            } action: { height in
-              if height != cardHeaderHeight { cardHeaderHeight = height }
-            }
+          TaskCardHeader(
+            leadingLabel: statusTitle,
+            leadingDotColor: statusTint,
+            completed: bridge.tasks.count(where: \.completed),
+            total: bridge.tasks.count
+          )
+          .accessibilityIdentifier("todayTasksCompletionSummary")
+          .onGeometryChange(for: CGFloat.self) { geometry in
+            ceil(geometry.size.height)
+          } action: { height in
+            if height != cardHeaderHeight { cardHeaderHeight = height }
+          }
         }
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 3) { rows }
+          LazyVStack(alignment: .leading, spacing: 2) { rows }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat?.self) { geometry in
               measuresRows ? ceil(geometry.size.height) : nil
@@ -283,7 +335,7 @@ private struct TodayTasksView: View {
           }
       }
       .padding(TaskPaper.contentInset)
-      .modifier(TaskPaper(folded: true))
+      .modifier(TaskPaper())
       .padding(.horizontal, PulseDesignTokens.contentInset)
       .padding(.top, showsStandaloneHeading ? 0 : 4)
       .padding(.bottom, Self.bottomInset)
@@ -300,22 +352,6 @@ private struct TodayTasksView: View {
       presentation.clearComposerFocus(in: vault)
       onEditingChanged(false)
     }
-  }
-
-  private var completionSummary: some View {
-    let completed = bridge.tasks.count(where: \.completed)
-    return HStack(spacing: 4) {
-      Spacer(minLength: 0)
-      Text("Completed")
-      let progress = "\(completed)/\(bridge.tasks.count)"
-      Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
-    }
-    .font(.system(size: PulseDesignTokens.caption, weight: .medium))
-    .foregroundStyle(PulseDesignTokens.muted)
-    .padding(.trailing, 10)
-    .padding(.bottom, 4)
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("todayTasksCompletionSummary")
   }
 
   private var heading: some View {
@@ -450,14 +486,18 @@ private struct TodayTasksView: View {
           }
         }
         if !isExpanded {
-          TaskPaperAddButton(identifier: "addTodayTaskButton") {
+          TaskPaperAddButton(
+            identifier: "addTodayTaskButton",
+            title: PulseLocalization.string("Add to Today…")
+          ) {
             presentation.beginDraft(in: vault)
           }
           .disabled(!canQueue || isBusy)
           .transition(.identity)
         }
       }
-      .frame(minHeight: 32)
+      .padding(.top, 6)
+      .frame(minHeight: 36)
       if isExpanded, draft?.title.isEmpty == false {
         Button("Discard draft") { presentation.discardDraft(in: vault) }
           .buttonStyle(.borderless).font(.system(size: PulseDesignTokens.caption))
@@ -511,7 +551,7 @@ private struct TodayTaskRow: View {
           task.isPending ? "Waiting to sync" : (task.completed ? "Completed" : "Not completed"))
       )
       .accessibilityIdentifier("todayTaskCheckbox.\(task.id)")
-      Text(task.title).font(.system(size: 15))
+      Text(task.title).font(.system(size: 14))
         .foregroundStyle(task.completed ? PulseDesignTokens.muted : PulseDesignTokens.ink)
         .strikethrough(task.completed, color: PulseDesignTokens.muted)
         .fixedSize(horizontal: false, vertical: true)
@@ -552,6 +592,13 @@ private struct TodayTaskRow: View {
       }
       .frame(width: 28, height: 28)
     }
+    .padding(.horizontal, 2)
+    .padding(.vertical, 1)
+    .background {
+      RoundedRectangle(cornerRadius: PulseDesignTokens.cornerSmall)
+        .fill(hovered ? PulseDesignTokens.hoverFill : .clear)
+        .pulsePointerFeedback(isPressed: false, isHovered: hovered)
+    }
     .contentShape(Rectangle())
     .onHover { hovered = $0 }
     .contextMenu {
@@ -566,89 +613,122 @@ private struct TodayTaskRow: View {
   }
 }
 
+struct TaskCardHeader: View {
+  let leadingLabel: String
+  var leadingDotColor: Color? = nil
+  let completed: Int
+  let total: Int
+
+  private var allDone: Bool { total > 0 && completed == total }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 6) {
+        if let leadingDotColor {
+          Circle()
+            .fill(leadingDotColor)
+            .frame(width: 6, height: 6)
+            .accessibilityHidden(true)
+        }
+        Text(leadingLabel)
+          .font(.system(size: 11.5, weight: .medium))
+          .foregroundStyle(PulseDesignTokens.muted)
+          .lineLimit(1)
+          .pulseContentFeedback(leadingLabel)
+        Spacer(minLength: 8)
+        HStack(spacing: 4) {
+          Text("Completed")
+          let progress = "\(completed)/\(total)"
+          Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
+        }
+        .font(.system(size: 11.5, weight: allDone ? .semibold : .medium))
+        .foregroundStyle(allDone ? PulseDesignTokens.success : PulseDesignTokens.muted)
+      }
+      .padding(.horizontal, 4)
+      .accessibilityElement(children: .combine)
+      Rectangle()
+        .fill(PulseDesignTokens.border.opacity(0.55))
+        .frame(height: 0.5)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+  }
+}
+
 struct TaskPaper: ViewModifier {
   static let contentInset: CGFloat = 10
   var folded = false
   @Environment(\.pulsePaperOpacity) private var paperOpacity
 
   func body(content: Content) -> some View {
-    let outline = TaskPaperOutline(folded: folded)
+    let shape = RoundedRectangle(cornerRadius: 14)
     content
-      .background(PulseDesignTokens.taskPaper.opacity(paperOpacity), in: outline)
-      .overlay(alignment: .topTrailing) {
-        if folded {
-          TaskPaperCorner()
-            .fill(PulseDesignTokens.taskFold)
-            .frame(width: TaskPaperOutline.foldSize, height: TaskPaperOutline.foldSize)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
-        }
-      }
+      .background(PulseDesignTokens.taskCardSurface.opacity(paperOpacity), in: shape)
       .overlay {
-        outline.stroke(PulseDesignTokens.border, lineWidth: 1)
+        shape.strokeBorder(PulseDesignTokens.border.opacity(0.75), lineWidth: 1)
           .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
-  }
-}
-
-private struct TaskPaperOutline: Shape {
-  static let foldSize: CGFloat = 14
-  let folded: Bool
-
-  func path(in rect: CGRect) -> Path {
-    let radius = PulseDesignTokens.cornerLarge
-    guard folded else { return RoundedRectangle(cornerRadius: radius).path(in: rect) }
-    let fold = min(Self.foldSize, rect.width, rect.height)
-    let small = min(4, rect.width / 2, rect.height / 2)
-    let bottom = min(radius, rect.width / 2, max(0, rect.height - fold))
-    return Path { path in
-      path.move(to: CGPoint(x: rect.minX + small, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + fold))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bottom))
-      path.addQuadCurve(
-        to: CGPoint(x: rect.maxX - bottom, y: rect.maxY),
-        control: CGPoint(x: rect.maxX, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.minX + small, y: rect.maxY))
-      path.addQuadCurve(
-        to: CGPoint(x: rect.minX, y: rect.maxY - small),
-        control: CGPoint(x: rect.minX, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + small))
-      path.addQuadCurve(
-        to: CGPoint(x: rect.minX + small, y: rect.minY),
-        control: CGPoint(x: rect.minX, y: rect.minY))
-      path.closeSubpath()
-    }
-  }
-}
-
-private struct TaskPaperCorner: Shape {
-  func path(in rect: CGRect) -> Path {
-    Path { path in
-      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-      path.closeSubpath()
-    }
   }
 }
 
 struct TaskPaperAddButton: View {
   let identifier: String
+  var title: String = PulseLocalization.string("Add task")
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "plus")
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(PulseDesignTokens.ink)
+      HStack(spacing: 6) {
+        Image(systemName: "plus")
+          .font(.system(size: 12, weight: .semibold))
+        Text(title)
+          .font(.system(size: 13))
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(PulseDesignTokens.muted)
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
     }
-    .buttonStyle(PulseIconButtonStyle(circular: true))
+    .buttonStyle(TaskCardAddButtonStyle())
     .help("Add task")
     .accessibilityLabel("Add task")
     .accessibilityIdentifier(identifier)
-    .frame(maxWidth: .infinity)
-    .padding(.top, 4)
+  }
+}
+
+private struct TaskCardAddButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    AddButtonBody(configuration: configuration)
+  }
+
+  private struct AddButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+      configuration.label
+        .contentShape(RoundedRectangle(cornerRadius: 9))
+        .background {
+          RoundedRectangle(cornerRadius: 9)
+            .fill(fill)
+            .pulsePointerFeedback(isPressed: configuration.isPressed, isHovered: isHovered)
+        }
+        .opacity(isEnabled ? 1 : 0.45)
+        .pulseFocusAffordance(focused, shape: .roundedRectangle(cornerRadius: 9))
+        .focusable(true)
+        .focused($focused)
+        .pulseDisableSystemFocusRing()
+        .onHover { isHovered = $0 }
+    }
+
+    private var fill: Color {
+      if isEnabled && configuration.isPressed { return PulseDesignTokens.pressedFill }
+      if isEnabled && isHovered { return PulseDesignTokens.hoverFill }
+      return PulseDesignTokens.ink.opacity(0.035)
+    }
   }
 }
 
@@ -657,13 +737,14 @@ struct TaskCheckboxGlyph: View {
   @Environment(\.pulseReduceMotion) private var reduceMotion
 
   var body: some View {
-    let square = RoundedRectangle(cornerRadius: 3)
+    let square = RoundedRectangle(cornerRadius: 4.5)
     ZStack {
-      square.strokeBorder(PulseDesignTokens.ink, lineWidth: 1.25).opacity(completed ? 0 : 1)
+      square.strokeBorder(PulseDesignTokens.muted.opacity(0.65), lineWidth: 1.35)
+        .opacity(completed ? 0 : 1)
       square.fill(PulseDesignTokens.success)
         .overlay {
           Image(systemName: "checkmark")
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 9.5, weight: .bold))
             .foregroundStyle(PulseDesignTokens.background)
         }
         .opacity(completed ? 1 : 0)

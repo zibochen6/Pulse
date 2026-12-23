@@ -73,10 +73,15 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   visible cards as well as the window margins at low and high settings.
 - The dashboard palette uses ink, pastel paper for provider
   cards, green selection, and separate semantic and keyboard focus colors.
-  Apply the common paper perimeter through `pulsePaper`. Task lists share the
-  square completion glyph and circular Add task button. Paired Today adds a
-  corner fold and completion count, and includes the perimeter's insets in
-  the short-list height reported to the popover.
+  Apply the common paper perimeter through `pulsePaper`. Task cards share the
+  neutral `taskCardSurface` fill, 14-point rounded perimeter, `TaskCardHeader`
+  status/progress hairline bar, refined 4.5-point-radius completion glyph, and
+  full-width ghost Add task trigger. Paired Today and custom tag lists share
+  identical card outer padding and compact popover height accounting across the
+  tag bar, inline `LocalTagEntry`, card header, rows, dynamic composer/options,
+  error banners, and `LocalDeletionUndoBar`. In `TaskTagBar`, only the selected
+  tag renders its trailing ellipsis menu button (unselected tags keep context
+  menus) to keep pill spacing even.
 - Preserve task list order and drafts. Keep the composer outside the scrolling
   rows. When paired with Obsidian, `HomeTaskLists` keeps the shared `TaskTagBar`
   pinned above Today Tasks (default tab labeled Today Tasks, custom tag tabs

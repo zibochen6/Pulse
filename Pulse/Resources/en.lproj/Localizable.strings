@@ -557,3 +557,6 @@
 "Use vault default" = "Use vault default";
 "Choose review log folder" = "Choose review log folder";
 "Select folder" = "Select folder";
+"Synced" = "Synced";
+"All done" = "All done";
+"%lld remaining" = "%lld remaining";

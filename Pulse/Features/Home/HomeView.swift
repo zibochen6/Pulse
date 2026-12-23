@@ -7,13 +7,13 @@ struct HomeView: View {
   struct PopoverLayout: Equatable {
     let page: PopoverPage
     let vault: URL?
-    let isShowingToday: Bool
+    let filter: LocalTaskFilter
     let stagedVersion: UpdateVersion?
     let size: NSSize
   }
 
-  private struct TodayMeasurement: Equatable {
-    let vault: URL
+  private struct TaskSurfaceMeasurement: Equatable {
+    let scope: String
     let height: CGFloat
   }
 
@@ -46,34 +46,33 @@ struct HomeView: View {
   var onPopoverLayoutChanged: ((PopoverLayout) -> Void)?
   @State private var hidesUpdateBanner = false
   @State private var homeHeaderHeight: CGFloat = 0
-  @State private var todayMeasurement: TodayMeasurement?
+  @State private var taskMeasurement: TaskSurfaceMeasurement?
 
   static func sizeForToday(header: CGFloat, tasks: CGFloat?) -> NSSize {
     guard header > 0, let tasks else { return popoverSize }
     return NSSize(width: popoverSize.width, height: min(popoverSize.height, ceil(header + tasks)))
   }
 
-  private var isShowingToday: Bool {
-    todayBridge?.vaultURL != nil
-      && localPresentation.selectedFilter == .untagged
-      && localPresentation.editDraft == nil
+  private var currentTaskScope: String {
+    "\(todayBridge?.vaultURL?.path ?? "local")|\(localPresentation.selectedFilter)"
   }
 
   private var popoverLayout: PopoverLayout {
     let vault = todayBridge?.vaultURL
-    let showingToday = isShowingToday
+    let scope = currentTaskScope
     let stagedVersion = updates.stagedRelease?.version
     let size: NSSize
     if onPopoverLayoutChanged != nil,
-      pages.page == .home, showingToday, hidesUpdateBanner || stagedVersion == nil,
-      let measurement = todayMeasurement, measurement.vault == vault
+      pages.page == .home, localPresentation.editDraft == nil,
+      hidesUpdateBanner || stagedVersion == nil,
+      let measurement = taskMeasurement, measurement.scope == scope
     {
       size = Self.sizeForToday(header: homeHeaderHeight, tasks: measurement.height)
     } else {
       size = Self.popoverSize
     }
     return PopoverLayout(
-      page: pages.page, vault: vault, isShowingToday: showingToday,
+      page: pages.page, vault: vault, filter: localPresentation.selectedFilter,
       stagedVersion: stagedVersion, size: size)
   }
 
@@ -233,17 +232,20 @@ struct HomeView: View {
             bridge: todayBridge, presentation: todayPresentation,
             localTasks: localTasks, localPresentation: localPresentation,
             onEditingChanged: onTaskEditingChanged, onManageTags: { pages.showTagManagement() },
-            onTodayHeight: { vault, height in
-              guard vault == todayBridge.vaultURL else { return }
-              let measurement = vault.flatMap { source in
-                height.map { TodayMeasurement(vault: source, height: $0) }
-              }
-              if measurement != todayMeasurement { todayMeasurement = measurement }
+            onHeight: { height in
+              let scope = currentTaskScope
+              let measurement = height.map { TaskSurfaceMeasurement(scope: scope, height: $0) }
+              if measurement != taskMeasurement { taskMeasurement = measurement }
             })
         } else {
           LocalTasksView(
             controller: localTasks, presentation: localPresentation,
-            onEditingChanged: onTaskEditingChanged, onManageTags: { pages.showTagManagement() })
+            onEditingChanged: onTaskEditingChanged, onManageTags: { pages.showTagManagement() },
+            onHeight: { height in
+              let scope = currentTaskScope
+              let measurement = height.map { TaskSurfaceMeasurement(scope: scope, height: $0) }
+              if measurement != taskMeasurement { taskMeasurement = measurement }
+            })
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)

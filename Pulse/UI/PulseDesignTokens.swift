@@ -76,6 +76,7 @@ enum PulseDesignTokens {
   static let destructive = adaptive(light: 0xB92E40, dark: 0xFF8C9B)
 
   static let taskPaper = adaptive(light: 0xE5E7FA, dark: 0x363447)
+  static let taskCardSurface = adaptive(light: 0xF7F8F5, dark: 0x2B2C30)
   static let taskFold = adaptive(light: 0xA3A7C2, dark: 0x68617F)
   static let rosePaper = adaptive(light: 0xF9DCE6, dark: 0x48333B)
   static let skyPaper = adaptive(light: 0xD9EFF9, dark: 0x293E49)

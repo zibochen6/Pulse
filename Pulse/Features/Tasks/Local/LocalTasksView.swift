@@ -472,9 +472,38 @@ struct LocalTasksView: View {
   var showsTagBar = true
   var showsUndoBar = true
   var isTodayPaired = false
+  var externalChromeHeight: CGFloat = 0
+  var onHeight: ((CGFloat?) -> Void)? = nil
   @State private var rowHeight: CGFloat?
+  @State private var cardHeaderHeight: CGFloat = 0
+  @State private var footerHeight: CGFloat?
+  @State private var errorBannerHeight: CGFloat = 0
+  @State private var ownTagBarHeight: CGFloat = 40
+  @State private var ownTagEntryHeight: CGFloat = 0
+  @State private var ownUndoBarHeight: CGFloat = 0
+  private static let cardTopPadding: CGFloat = 4
+  private static let cardBottomPadding: CGFloat = 10
 
   private var isInteracting: Bool { presentation.isInteractionActive }
+
+  private var compactHeight: CGFloat? {
+    guard presentation.editDraft == nil, controller.initialLoadState == .loaded else { return nil }
+    let tasks = controller.tasks(matching: presentation.selectedFilter)
+    guard tasks.count < 12, let rowHeight, let footerHeight else { return nil }
+    let chrome: CGFloat =
+      showsTagBar
+      ? ownTagBarHeight + (presentation.tagIntent == nil ? 0 : ownTagEntryHeight)
+      : externalChromeHeight
+    let undo: CGFloat =
+      showsUndoBar && !controller.deletionHistory.isEmpty ? ownUndoBarHeight : 0
+    let error: CGFloat = hasVisibleError ? errorBannerHeight : 0
+    return chrome + undo + error + Self.cardTopPadding + cardHeaderHeight
+      + rowHeight + footerHeight + TaskPaper.contentInset * 2 + Self.cardBottomPadding
+  }
+
+  private var hasVisibleError: Bool {
+    !controller.completionFailures.isEmpty || controller.errorMessage != nil
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -495,6 +524,9 @@ struct LocalTasksView: View {
       }
       if showsUndoBar {
         LocalDeletionUndoBar(controller: controller, presentation: presentation)
+          .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+            if height != ownUndoBarHeight { ownUndoBarHeight = height }
+          }
       }
     }
     .onAppear {
@@ -502,13 +534,26 @@ struct LocalTasksView: View {
         presentation.reconcileTags(tags)
         presentation.reconcileTagOrder(tags)
       }
+      if presentation.tagIntent == nil { ownTagEntryHeight = 0 }
+      if controller.deletionHistory.isEmpty { ownUndoBarHeight = 0 }
       onEditingChanged(isInteracting)
+      onHeight?(compactHeight)
     }
     .task {
       if controller.document == nil { await controller.refresh() }
       await controller.resetRepeatingTasks()
     }
     .onChange(of: isInteracting) { onEditingChanged($0) }
+    .onChange(of: compactHeight) { onHeight?($0) }
+    .onChange(of: presentation.tagIntent == nil) { hidden in
+      if hidden { ownTagEntryHeight = 0 }
+    }
+    .onChange(of: controller.deletionHistory.isEmpty) { empty in
+      if empty { ownUndoBarHeight = 0 }
+    }
+    .onChange(of: hasVisibleError) { visible in
+      if !visible { errorBannerHeight = 0 }
+    }
     .onDisappear {
       presentation.clearComposerFocus()
       presentation.endTagDrag()
@@ -529,13 +574,22 @@ struct LocalTasksView: View {
           controller: controller, presentation: presentation,
           onEditingChanged: onEditingChanged, onManageTags: onManageTags)
           .disabled(controller.document == nil)
+          .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+            if height > 0, height != ownTagBarHeight { ownTagBarHeight = height }
+          }
       }
       switch controller.initialLoadState {
       case .loaded:
         if showsTagBar && presentation.tagIntent != nil {
           LocalTagEntry(controller: controller, presentation: presentation)
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+              if height != ownTagEntryHeight { ownTagEntryHeight = height }
+            }
         }
         errorBanner.padding(.horizontal, PulseDesignTokens.contentInset)
+          .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+            if height != errorBannerHeight { errorBannerHeight = height }
+          }
         taskScrollView
       case .loading:
         initialTaskContent {
@@ -566,8 +620,23 @@ struct LocalTasksView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .modifier(TaskPaper())
       .padding(.horizontal, PulseDesignTokens.contentInset)
-      .padding(.vertical, 8)
+      .padding(.top, Self.cardTopPadding)
+      .padding(.bottom, Self.cardBottomPadding)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  private func headerLeadingLabel(for tasks: [LocalTask], completed: Int) -> String {
+    if tasks.isEmpty {
+      if case .tag(let id) = presentation.selectedFilter,
+        let tag = controller.document?.tags.first(where: { $0.id == id })
+      {
+        return tag.name
+      }
+      return PulseLocalization.string("Todo")
+    }
+    let remaining = tasks.count - completed
+    if remaining == 0 { return PulseLocalization.string("All done") }
+    return PulseLocalization.format("%lld remaining", remaining)
   }
 
   private var taskScrollView: some View {
@@ -576,19 +645,15 @@ struct LocalTasksView: View {
     let completedCount = tasks.count(where: \.completed)
     let measuresRows = tasks.count < 12
     let emptyMessage = filter == .untagged ? "No tasks yet" : "No tasks in this tag"
-    return VStack(spacing: 2) {
-      if !tasks.isEmpty {
-        HStack(spacing: 4) {
-          Spacer(minLength: 0)
-          Text("Completed")
-          let progress = "\(completedCount)/\(tasks.count)"
-          Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
-        }
-        .font(.system(size: PulseDesignTokens.caption, weight: .medium))
-        .foregroundStyle(PulseDesignTokens.muted)
-        .padding(.bottom, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("localTaskCompletionSummary")
+    return VStack(spacing: 0) {
+      TaskCardHeader(
+        leadingLabel: headerLeadingLabel(for: tasks, completed: completedCount),
+        completed: completedCount,
+        total: tasks.count
+      )
+      .accessibilityIdentifier("localTaskCompletionSummary")
+      .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+        if height != cardHeaderHeight { cardHeaderHeight = height }
       }
       ScrollViewReader { proxy in
         ScrollView {
@@ -610,11 +675,17 @@ struct LocalTasksView: View {
         .onChange(of: presentation.revealRequest) { _ in scrollToRevealedTask(using: proxy) }
       }
       LocalTaskQuickComposer(controller: controller, presentation: presentation)
+        .onGeometryChange(for: CGFloat?.self) { geometry in
+          measuresRows ? ceil(geometry.size.height) : nil
+        } action: { height in
+          footerHeight = height
+        }
     }
     .padding(TaskPaper.contentInset)
     .modifier(TaskPaper())
     .padding(.horizontal, PulseDesignTokens.contentInset)
-    .padding(.vertical, 8)
+    .padding(.top, Self.cardTopPadding)
+    .padding(.bottom, Self.cardBottomPadding)
     .frame(maxHeight: .infinity, alignment: .top)
   }
 
@@ -811,18 +882,19 @@ struct TaskTagBar: View {
         isSelected: selected
       )
       .background(tagMidpointReporter { TagBarGeometry(tagMidXByID: [tag.id: $0]) })
-      Menu {
-        tagMenu(tag, tagIDs: tagIDs)
-      } label: {
-        Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
-          .frame(width: 22, height: 28)
+      if selected {
+        Menu {
+          tagMenu(tag, tagIDs: tagIDs)
+        } label: {
+          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
+            .frame(width: 22, height: 28)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(controller.isSaving)
+        .accessibilityLabel("Actions for \(tag.name)")
+        .accessibilityIdentifier("localTagActions.\(tag.id.uuidString)")
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden)
-      .fixedSize().opacity(selected ? 1 : 0)
-      .disabled(!selected || controller.isSaving)
-      .accessibilityHidden(!selected)
-      .accessibilityLabel("Actions for \(tag.name)")
-      .accessibilityIdentifier("localTagActions.\(tag.id.uuidString)")
     }
     .id(LocalTaskFilter.tag(tag.id))
     .accessibilityIdentifier("localTaskFilter.\(tag.id.uuidString)")
@@ -1083,7 +1155,7 @@ struct LocalTagEntry: View {
             onCancel: { presentation.tagIntent = nil }, editingID: intentID
           )
           .frame(height: 28)
-          TaskWriteIndicator(isBusy: isSubmitting)
+          if isSubmitting { TaskWriteIndicator(isBusy: true) }
           Button(LocalizedStringKey(intent.action == .create ? "Create" : "Save"), action: submit)
             .buttonStyle(PulseActionButtonStyle(emphasis: .primary))
             .disabled(!intent.hasValidName(in: tags) || controller.isSaving)
@@ -1105,9 +1177,12 @@ struct LocalTagEntry: View {
       }
     }
     .buttonStyle(PulseActionButtonStyle()).font(.system(size: 12))
-    .padding(12)
-    .background(PulseDesignTokens.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
-    .padding(.horizontal, PulseDesignTokens.contentInset).padding(.vertical, 8)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .pulsePaper(PulseDesignTokens.taskCardSurface, radius: 12)
+    .padding(.horizontal, PulseDesignTokens.contentInset)
+    .padding(.top, 2)
+    .padding(.bottom, 6)
     .disabled(isSubmitting)
     .accessibilityIdentifier("localTagEntry")
     .transition(.identity)
@@ -1234,12 +1309,17 @@ private struct LocalTaskQuickComposer: View {
           }
         }
         if !isExpanded {
-          TaskPaperAddButton(identifier: "addLocalTaskButton", action: presentation.beginAddingTask)
-            .disabled(isBusy)
-            .transition(.identity)
+          TaskPaperAddButton(
+            identifier: "addLocalTaskButton",
+            title: PulseLocalization.format("Add to %@…", listName),
+            action: presentation.beginAddingTask
+          )
+          .disabled(isBusy)
+          .transition(.identity)
         }
       }
-      .frame(minHeight: 32)
+      .padding(.top, 6)
+      .frame(minHeight: 36)
       if isExpanded {
         optionsBar
         if presentation.quickDraft.optionsExpanded {
@@ -1546,7 +1626,7 @@ struct LocalTaskRow: View {
       .accessibilityIdentifier("localTaskCheckbox.\(task.id.uuidString)")
       Button(action: onEdit) {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-          Text(task.text).font(.system(size: 15))
+          Text(task.text).font(.system(size: 14))
             .foregroundStyle(task.completed ? PulseDesignTokens.muted : PulseDesignTokens.ink)
             .strikethrough(task.completed, color: PulseDesignTokens.muted)
             .animation(

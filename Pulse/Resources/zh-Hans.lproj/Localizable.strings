@@ -557,3 +557,6 @@
 "Use vault default" = "恢复知识库默认";
 "Choose review log folder" = "选择复盘记录文件夹";
 "Select folder" = "选择文件夹";
+"Synced" = "已同步";
+"All done" = "已全部完成";
+"%lld remaining" = "待办 %lld 项";

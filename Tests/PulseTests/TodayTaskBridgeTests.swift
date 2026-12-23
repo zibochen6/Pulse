@@ -571,6 +571,118 @@ final class TodayTaskBridgeTests: XCTestCase {
     }
   }
 
+  func testDynamicChromeResizesCompactHeightWithoutClippingAcrossTabs() async throws {
+    let fixture = try fixture()
+    let name = "PulseDynamicChrome.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root, now: { fixture.now })
+    try await bridge.connect(to: fixture.makeVault("Dynamic Chrome"))
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let habit = TodayBridgeRecordedTask(
+      id: String(repeating: "h", count: 64), title: "阅读 30 分钟", completed: false, source: .habit)
+    try fixture.publish(vault, tasks: [habit])
+    await bridge.refresh()
+
+    let localTasks = LocalTaskController(
+      store: LocalTaskStore(fileURL: fixture.directory.appendingPathComponent("tasks.json")))
+    await localTasks.refresh()
+    let workID = UUID()
+    let createdWork = await localTasks.createTag(id: workID, name: "工作")
+    let savedWorkTask = await localTasks.saveTask(
+      id: nil, text: "发布新版本", tagIDs: [workID], newTagNames: [])
+    let savedTempTask = await localTasks.saveTask(
+      id: nil, text: "临时清理项", tagIDs: [workID], newTagNames: [])
+    XCTAssertTrue(createdWork)
+    XCTAssertTrue(savedWorkTask)
+    XCTAssertTrue(savedTempTask)
+    let tempTask = try XCTUnwrap(localTasks.document?.tasks.first { $0.text == "临时清理项" })
+
+    let localPresentation = LocalTaskPresentation()
+    let todayPresentation = TodayTaskPresentation()
+    var reportedHeight: CGFloat?
+    let rootView = HomeTaskLists(
+      bridge: bridge, presentation: todayPresentation, localTasks: localTasks,
+      localPresentation: localPresentation, onEditingChanged: { _ in }, onManageTags: {},
+      onHeight: { reportedHeight = $0 }
+    ).background(PulseDesignTokens.background)
+
+    let host = NSHostingView(rootView: rootView.environment(\.locale, Locale(identifier: "zh-Hans")))
+    let window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: NSSize(width: HomeView.popoverSize.width, height: 260)),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.contentView = host
+    window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+    window.orderFront(nil)
+    defer { window.close() }
+
+    func settle(until condition: () -> Bool) async throws -> CGFloat {
+      for _ in 0..<60 {
+        host.layoutSubtreeIfNeeded()
+        if let height = reportedHeight, condition() {
+          window.setContentSize(NSSize(width: HomeView.popoverSize.width, height: height))
+          host.layoutSubtreeIfNeeded()
+          return height
+        }
+        try await Task.sleep(for: .milliseconds(15))
+      }
+      XCTFail("Timed out waiting for compact height condition; last=\(String(describing: reportedHeight))")
+      return reportedHeight ?? 0
+    }
+
+    let outputDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "PulseTaskUIRedesign", isDirectory: true)
+    try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+    func export(_ stateName: String) async throws {
+      try await Task.sleep(for: .milliseconds(320))
+      for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+          to: outputDir.appendingPathComponent("\(stateName)-\(appearance.rawValue).png"))
+      }
+    }
+
+    // 1. Today base state (1 habit row)
+    let todayBaseHeight = try await settle { (reportedHeight ?? 0) > 120 }
+    XCTAssertLessThan(todayBaseHeight, 320)
+    try await export("today")
+
+    // 2. Open New Tag entry while on Today -> height MUST grow so card is not clipped!
+    localPresentation.beginCreatingTag()
+    let createTagHeight = try await settle { (reportedHeight ?? 0) > todayBaseHeight + 30 }
+    XCTAssertGreaterThan(createTagHeight, todayBaseHeight + 30)
+    try await export("create-tag")
+    localPresentation.tagIntent = nil
+    _ = try await settle { abs((reportedHeight ?? 0) - todayBaseHeight) < 2 }
+
+    // 3. Switch to custom tag "工作" -> compact height (NOT full 520pt!)
+    localPresentation.selectedFilter = .tag(workID)
+    let workBaseHeight = try await settle { (reportedHeight ?? 0) > 120 && (reportedHeight ?? 0) < 360 }
+    XCTAssertLessThan(workBaseHeight, 360)
+    try await export("work")
+
+    // 4. Expand composer + Options -> height grows to fit Options cleanly!
+    localPresentation.beginAddingTask()
+    localPresentation.quickDraft.optionsExpanded = true
+    let optionsHeight = try await settle { (reportedHeight ?? 0) > workBaseHeight + 60 }
+    XCTAssertGreaterThan(optionsHeight, workBaseHeight + 60)
+    try await export("work-options")
+    localPresentation.collapseComposer()
+    _ = try await settle { abs((reportedHeight ?? 0) - workBaseHeight) < 2 }
+
+    // 5. Delete a task -> Undo bar appears and height accounts for it cleanly!
+    let deleted = await localTasks.deleteTask(id: tempTask.id)
+    XCTAssertTrue(deleted)
+    let undoHeight = try await settle { (reportedHeight ?? 0) > workBaseHeight - 10 }
+    XCTAssertGreaterThan(undoHeight, 120)
+    try await export("undo-bar")
+  }
+
   private func fixture() throws -> BridgeFixture {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("PulseToday-\(UUID())", isDirectory: true)

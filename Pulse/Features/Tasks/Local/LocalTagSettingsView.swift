@@ -102,7 +102,7 @@ struct LocalTagSettingsView: View {
           }
         }
         .padding(12)
-        .pulsePaper(PulseDesignTokens.taskPaper)
+        .pulsePaper(PulseDesignTokens.taskCardSurface)
       }
       if controller.isLoading {
         Label {
