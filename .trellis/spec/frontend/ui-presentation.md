@@ -79,9 +79,10 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   full-width ghost Add task trigger. Paired Today and custom tag lists share
   identical card outer padding and compact popover height accounting across the
   tag bar, inline `LocalTagEntry`, card header, rows, dynamic composer/options,
-  error banners, and `LocalDeletionUndoBar`. In `TaskTagBar`, only the selected
-  tag renders its trailing ellipsis menu button (unselected tags keep context
-  menus) to keep pill spacing even.
+  error banners, and `LocalDeletionUndoBar`. In `TaskTagBar`, custom tags keep
+  rename, delete, and reorder in context menus and the tag manager without a
+  trailing ellipsis button, so pill spacing stays even and selection never
+  shifts sibling tabs.
 - Preserve task list order and drafts. Keep the composer outside the scrolling
   rows. When paired with Obsidian, `HomeTaskLists` keeps the shared `TaskTagBar`
   pinned above Today Tasks (default tab labeled Today Tasks, custom tag tabs

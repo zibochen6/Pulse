@@ -238,7 +238,7 @@ Tests use isolated defaults and temporary stores.
   Enter creates/selects an empty tag and focuses quick entry. Cancel writes
   nothing. Duplicate canonical names offer selecting existing tags. Todo is
   reserved and cannot be renamed/deleted/duplicated.
-- The selected tab ellipsis, context menu and searchable manager share tag
+- The tag context menu and searchable manager share tag
   rename/delete operations. Delete requires confirmation explicitly naming the
   list and task count, whole-list removal and session-limited Undo. Affected
   unfinished drafts block removal with Return to draft; check both a draft's

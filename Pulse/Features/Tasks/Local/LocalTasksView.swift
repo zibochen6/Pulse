@@ -852,52 +852,40 @@ struct TaskTagBar: View {
     let index = tagIDs.firstIndex(of: tag.id) ?? 0
     let dropEdge =
       presentation.tagDropTarget?.pillID == tag.id ? presentation.tagDropTarget?.edge : nil
-    return HStack(spacing: 0) {
-      DraggableTagTab(
-        source: NativeTagDragSource(
-          tagID: tag.id, title: tag.name, isEnabled: !controller.isSaving,
-          canMoveLeft: index > 0, canMoveRight: index < tagIDs.count - 1,
-          onSelect: { presentation.selectedFilter = .tag(tag.id) },
-          onBegin: {
-            presentation.beginTagDrag(tag.id, nativeSession: true)
-            onEditingChanged(presentation.isInteractionActive)
-          },
-          onMove: { deltaFromCenter in
-            guard let midpoint = presentation.tagBarGeometry.tagMidXByID[tag.id] else { return }
-            dropCoordinator.onLocation(CGPoint(x: midpoint + deltaFromCenter, y: 0))
-          },
-          onEnd: {
-            presentation.endTagDrag()
-            onEditingChanged(presentation.isInteractionActive)
-          },
-          onRename: {
-            presentation.tagIntent = LocalTagIntent(action: .rename(tag.id), name: tag.name)
-          },
-          onDelete: {
-            presentation.tagIntent = LocalTagIntent(action: .delete(tag.id), name: tag.name)
-          },
-          onMoveLeft: { moveTag(tag, in: tagIDs, to: index - 1) },
-          onMoveRight: { moveTag(tag, in: tagIDs, to: index + 1) }
-        ),
-        isSelected: selected
-      )
-      .background(tagMidpointReporter { TagBarGeometry(tagMidXByID: [tag.id: $0]) })
-      if selected {
-        Menu {
-          tagMenu(tag, tagIDs: tagIDs)
-        } label: {
-          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
-            .frame(width: 22, height: 28)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-        .fixedSize()
-        .disabled(controller.isSaving)
-        .accessibilityLabel("Actions for \(tag.name)")
-        .accessibilityIdentifier("localTagActions.\(tag.id.uuidString)")
-      }
-    }
+    return DraggableTagTab(
+      source: NativeTagDragSource(
+        tagID: tag.id, title: tag.name, isEnabled: !controller.isSaving,
+        canMoveLeft: index > 0, canMoveRight: index < tagIDs.count - 1,
+        onSelect: { presentation.selectedFilter = .tag(tag.id) },
+        onBegin: {
+          presentation.beginTagDrag(tag.id, nativeSession: true)
+          onEditingChanged(presentation.isInteractionActive)
+        },
+        onMove: { deltaFromCenter in
+          guard let midpoint = presentation.tagBarGeometry.tagMidXByID[tag.id] else { return }
+          dropCoordinator.onLocation(CGPoint(x: midpoint + deltaFromCenter, y: 0))
+        },
+        onEnd: {
+          presentation.endTagDrag()
+          onEditingChanged(presentation.isInteractionActive)
+        },
+        onRename: {
+          presentation.tagIntent = LocalTagIntent(action: .rename(tag.id), name: tag.name)
+        },
+        onDelete: {
+          presentation.tagIntent = LocalTagIntent(action: .delete(tag.id), name: tag.name)
+        },
+        onMoveLeft: { moveTag(tag, in: tagIDs, to: index - 1) },
+        onMoveRight: { moveTag(tag, in: tagIDs, to: index + 1) }
+      ),
+      isSelected: selected
+    )
+    .background(tagMidpointReporter { TagBarGeometry(tagMidXByID: [tag.id: $0]) })
     .id(LocalTaskFilter.tag(tag.id))
     .accessibilityIdentifier("localTaskFilter.\(tag.id.uuidString)")
+    .anchorPreference(key: LocalTagBarBoundsKey.self, value: .bounds) {
+      ["tag.\(tag.id.uuidString)": $0]
+    }
     .contextMenu { tagMenu(tag, tagIDs: tagIDs) }
     .overlay(alignment: .leading) {
       if dropEdge == .leading { tagDropCaret.offset(x: -1) }

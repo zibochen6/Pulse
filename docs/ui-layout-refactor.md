@@ -44,9 +44,9 @@ Items continue to show observed macOS state separately from requested intent.
 ## Tags and tasks
 
 Todo is pinned and cannot be renamed or deleted. Custom tags scroll horizontally
-with visible overflow controls; Add and All tags remain reachable. The selected
-tag exposes an ellipsis menu, with context menus and keyboard reorder retained.
-All tags opens a searchable manager with full names and task counts. The same
+with visible overflow controls; Add and All tags remain reachable. Custom tags
+expose rename, delete, and reorder through their context menu and the All tags
+manager. All tags opens a searchable manager with full names and task counts. The same
 manager appears in Settings. There is no artificial tag-count limit.
 
 Delete-list confirmation names the list and number of tasks being removed.
