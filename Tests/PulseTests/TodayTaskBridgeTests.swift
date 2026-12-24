@@ -231,6 +231,36 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertEqual(try fixture.client(realVault).operations.count, 1)
   }
 
+  func testAddRejectsDuplicateScheduledHabitTitleWhileAllowingDuplicateQuickTasks() async throws {
+    let fixture = try fixture()
+    let name = "PulseDuplicateHabit.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root, now: { fixture.now })
+    try await bridge.connect(to: fixture.makeVault("Habits"))
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let habit = TodayBridgeRecordedTask(
+      id: "habit-read-id", title: "Read", completed: false, source: .habit)
+    let quick = TodayBridgeRecordedTask(
+      id: fixture.quick.id, title: "Quick", completed: false, source: .quick)
+    try fixture.publish(vault, tasks: [habit, quick])
+    await bridge.refresh()
+
+    for attempt in ["Read", "  Read  "] {
+      do {
+        try await bridge.add(attempt)
+        XCTFail("Adding a task matching a scheduled habit should be rejected")
+      } catch {
+        XCTAssertEqual(error as? TodayBridgeError, .duplicateHabit("Read"))
+      }
+    }
+    XCTAssertTrue(try fixture.client(vault).operations.isEmpty)
+
+    try await bridge.add("Quick")
+    try await bridge.add("Other")
+    XCTAssertEqual(try fixture.client(vault).operations.map(\.title), ["Quick", "Other"])
+  }
+
   func testTodayTaskPaperMeasuresShortListsAndKeepsLongListComposerReachable() async throws {
     let fixture = try fixture()
     let name = "PulseTodayRendering.\(UUID())"

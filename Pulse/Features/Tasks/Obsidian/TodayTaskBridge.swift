@@ -140,6 +140,12 @@ final class TodayTaskBridge: ObservableObject {
     let text = title.components(separatedBy: .newlines).joined(separator: " ")
       .trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { throw TodayBridgeError.emptyTask }
+    if tasks.contains(where: {
+      $0.source == .habit
+        && $0.title.trimmingCharacters(in: .whitespacesAndNewlines) == text
+    }) {
+      throw TodayBridgeError.duplicateHabit(text)
+    }
     try await enqueue(TodayBridgeOperation(kind: .add, title: text))
   }
 

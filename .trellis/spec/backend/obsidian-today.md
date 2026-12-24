@@ -36,7 +36,11 @@ The plugin alone atomically replaces `board.json`. It contains `version: 1`,
 derived from the dashboard task key, `title`, `completed`, and `source`
 (`quick`, `project`, or `habit`). Habit rows are scheduled from
 `看板/习惯/设置.md`, support bidirectional `complete` check-ins (written to
-`看板/习惯/记录/YYYY-MM.md`), and reject `delete` with `unsafeDelete`. Allowed issue codes are `sourceUnavailable`,
+`看板/习惯/记录/YYYY-MM.md`), and reject `delete` with `unsafeDelete`. The plugin
+loads today's habit settings and current month's check-in record directly via
+`HabitStore.loadDay` so it does not depend on `vault.getMarkdownFiles()` startup
+indexing, and surfaces `sourceUnavailable` if the current month record is
+corrupt. Allowed issue codes are `sourceUnavailable`,
 `protocolMismatch` and `storageUnavailable`. Receipts use `applied`,
 `conflict`, `expired`, `unsafeDelete` or `invalid`.
 
@@ -60,6 +64,11 @@ reusing a decoded client document.
 - Do not collapse same-title tasks. Durable operation IDs allow replay after
   interruption and distinguish identical captures. Offline queues are scoped
   to one vault and can resume on reconnect.
+- Reject adding a quick task whose trimmed title matches an active
+  today-scheduled `.habit` row in both Pulse (`TodayBridgeError.duplicateHabit`)
+  and Personal Dashboard (`dailyBoard` inline capture). If an offline-queued
+  `add` collides with a scheduled habit when replayed by the bridge, record its
+  receipt as `applied` without appending a duplicate line to `看板/随手待办.md`.
 - Validate malformed or incompatible files without replacing their bytes.
   Preserve the last readable current-day snapshot when connection or source
   reading fails. Expire the presence indicator after the heartbeat becomes

@@ -53,6 +53,7 @@ enum TodayBridgeError: LocalizedError, Equatable {
   case stillPending
   case emptyTask
   case taskChanged
+  case duplicateHabit(String)
 
   var errorDescription: String? {
     switch self {
@@ -71,6 +72,8 @@ enum TodayBridgeError: LocalizedError, Equatable {
       PulseLocalization.string("Enter a task before saving.")
     case .taskChanged:
       PulseLocalization.string("This task no longer exists. Refresh the list and try again.")
+    case .duplicateHabit(let title):
+      PulseLocalization.format("“%@” is already a habit for today.", title)
     }
   }
 }

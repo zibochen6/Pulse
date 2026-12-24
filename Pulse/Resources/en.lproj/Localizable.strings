@@ -560,3 +560,4 @@
 "Synced" = "Synced";
 "All done" = "All done";
 "%lld remaining" = "%lld remaining";
+"“%@” is already a habit for today." = "“%@” is already a habit for today.";

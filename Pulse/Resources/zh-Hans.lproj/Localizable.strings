@@ -560,3 +560,4 @@
 "Synced" = "已同步";
 "All done" = "已全部完成";
 "%lld remaining" = "待办 %lld 项";
+"“%@” is already a habit for today." = "“%@”已是今日习惯，无需重复添加。";
