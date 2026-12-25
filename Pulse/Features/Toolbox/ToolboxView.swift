@@ -4,6 +4,7 @@ struct ToolboxView: View {
   @ObservedObject var config: AppConfig
   @ObservedObject var presentation: ToolboxPresentation
   @ObservedObject var videoToGif: VideoToGifController
+  var resources = ResourceController()
   @Environment(\.pulseHasNativeBackdrop) private var hasNativeBackdrop
   @Environment(\.pulseHasWindowTitlebar) private var hasWindowTitlebar
   @Environment(\.pulseReduceMotion) private var reduceMotion
@@ -14,8 +15,14 @@ struct ToolboxView: View {
     HStack(spacing: 0) {
       sidebar
       Rectangle().fill(PulseDesignTokens.border).frame(width: 1)
-      toolContent(for: presentation.selectedTool)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      switch presentation.selectedTool {
+      case .resources:
+        ResourceMonitorView(controller: resources)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      case .videoToGif:
+        videoContent
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .overlay(alignment: .top) {
@@ -122,8 +129,9 @@ struct ToolboxView: View {
     .frame(width: 108)
   }
 
-  private func toolContent(for tool: ToolboxTool) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
+  private var videoContent: some View {
+    let tool = ToolboxTool.videoToGif
+    return VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         Text(tool.title)
           .font(.system(size: PulseDesignTokens.displayTitle, weight: .bold))
@@ -141,15 +149,10 @@ struct ToolboxView: View {
       .padding(.bottom, 16)
 
       PopoverContentTransition(page: tool) {
-        Group {
-          switch tool {
-          case .videoToGif:
-            VideoToGifView(controller: videoToGif)
-          }
-        }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        VideoToGifView(controller: videoToGif)
+          .padding(.horizontal, 24)
+          .padding(.bottom, 24)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

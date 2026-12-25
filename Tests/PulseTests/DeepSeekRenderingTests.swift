@@ -101,6 +101,85 @@ final class DeepSeekRenderingTests: XCTestCase {
     XCTAssertGreaterThan(colored, 45, "A white tile or monochrome fallback is insufficient")
   }
 
+  func testResourceEntryKeepsHomeActionsAndOpensTheSameToolbox() throws {
+    let suite = "PulseResourceHome.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let tasks = LocalTaskController(
+      store: LocalTaskStore(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")))
+    let usage = UsageController(provider: InactiveSettingsProvider())
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("PulseResourceRender")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let presentation = ToolboxPresentation(defaults: defaults)
+    let example = ResourceUsage(
+      cpu: 93, memory: 11_750_000_000, read: 2048, written: 1024,
+      download: 13_000_000, upload: 990_000)
+    let rows = (1...6).map { index in
+      ResourceProcess(
+        id: .init(pid: Int32(420 + index), start: 10, uid: getuid()),
+        name: ["Render", "Python", "Browser", "Editor", "Docker", "Preview"][index - 1],
+        path: "/test/worker", app: nil,
+        usage: ResourceUsage(
+          cpu: 142 / Double(index), memory: 1_024_000_000 / Double(index),
+          read: 2048, written: 1024, download: 0, upload: 0))
+    }
+    let frames = (0...35).map { tick in
+      let value = ResourceUsage(
+        cpu: tick > 30 ? 93 : 26 + Double(tick % 5) * 4,
+        memory: example.memory, read: example.read, written: example.written,
+        download: example.download, upload: example.upload)
+      return ResourceFrame(
+        id: UInt64(tick) * 3000, date: Date(timeIntervalSince1970: Double(tick * 3)),
+        usage: value, pressure: .normal, processes: rows, networkUpdated: nil, gap: tick == 0)
+    }
+    let resources = ResourceController(preview: frames)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+      var reference = [String: CGRect]()
+      for enabled in [false, true] {
+        var root = home(
+          defaults: defaults, localTasks: tasks, usage: usage, vipUsage: usage,
+          deepSeekUsage: usage, pages: PopoverPageController(), antigravityUsage: usage)
+        root.networkStatus = NetworkStatusController(snapshot: nil)
+        if enabled {
+          root.resources = resources
+          root.onOpenResources = { presentation.open(.resources) }
+        }
+        let capture = HeaderFrameCapture()
+        let view = root.overlayPreferenceValue(ProviderHeaderBoundsKey.self) { anchors in
+          GeometryReader { proxy in
+            HeaderFrameCaptureView(frames: anchors.mapValues { proxy[$0] }, capture: capture)
+          }.allowsHitTesting(false)
+        }
+        let bitmap = try render(NSHostingView(rootView: view), appearance: appearance)
+        guard enabled else { reference = capture.frames; continue }
+        for id in [
+          "openSettingsButton", "openToolboxButton", "openQuickCopyButton",
+          "focusTimerButton", "editRecordingButton",
+        ] {
+          XCTAssertEqual(try XCTUnwrap(capture.frames[id]), try XCTUnwrap(reference[id]), id)
+        }
+        try save(bitmap, to: out.appendingPathComponent("\(appearance.rawValue)-home.png"))
+        root.onOpenResources()
+        XCTAssertEqual(presentation.selectedTool, .resources)
+        let video = VideoToGifController(defaults: defaults)
+        let toolbox = ToolboxView(
+          config: root.config, presentation: presentation,
+          videoToGif: video, resources: resources)
+        let host = NSHostingView(rootView: toolbox)
+        host.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+        host.frame = NSRect(origin: .zero, size: ToolboxWindowController.contentSize)
+        host.layoutSubtreeIfNeeded()
+        let tools = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: tools)
+        XCTAssertEqual(host.bounds.size, ToolboxWindowController.contentSize)
+        try save(tools, to: out.appendingPathComponent("\(appearance.rawValue)-toolbox.png"))
+        presentation.open(.videoToGif)
+        XCTAssertEqual(presentation.selectedTool, .videoToGif)
+      }
+    }
+  }
+
   func testNetworkStatusFitsHomeAndPreservesToolbar() throws {
     let suite = "PulseNetworkRender.\(UUID())"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -4,7 +4,11 @@ import UserNotifications
 final class ClipNotifications: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
   private let center = UNUserNotificationCenter.current()
 
-  func register() {
+  @MainActor private var showResources: (() -> Void)?
+
+  @MainActor
+  func register(showResources: @escaping () -> Void) {
+    self.showResources = showResources
     center.delegate = self
     let folder = UNNotificationAction(
       identifier: "folder", title: PulseLocalization.string("Open work folder"),
@@ -51,10 +55,23 @@ final class ClipNotifications: NSObject, UNUserNotificationCenterDelegate, @unch
     completionHandler([.banner, .list])
   }
 
+  static func opensResourceMonitor(identifier: String, action: String) -> Bool {
+    identifier == ResourceAlert.identifier && action == UNNotificationDefaultActionIdentifier
+  }
+
   func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping @Sendable () -> Void
   ) {
+    if response.notification.request.identifier == ResourceAlert.identifier {
+      let open = Self.opensResourceMonitor(
+        identifier: response.notification.request.identifier, action: response.actionIdentifier)
+      Task { @MainActor in
+        if open { self.showResources?() }
+        completionHandler()
+      }
+      return
+    }
     let info = response.notification.request.content.userInfo
     let key = response.actionIdentifier == "review" ? "review" : "folder"
     let path = info[key] as? String

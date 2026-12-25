@@ -1,5 +1,6 @@
 #ifndef PULSE_NETWORK_H
 #define PULSE_NETWORK_H
+#include "../Resources/ResourceNative.h"
 #include <stdbool.h>
 #include <stddef.h>
 

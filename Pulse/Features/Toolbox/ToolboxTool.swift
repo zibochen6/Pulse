@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 enum ToolboxTool: String, CaseIterable, Hashable, Identifiable {
-  case videoToGif
+  case videoToGif, resources
 
   var id: String { rawValue }
 
@@ -10,6 +10,7 @@ enum ToolboxTool: String, CaseIterable, Hashable, Identifiable {
     switch self {
     case .videoToGif:
       PulseLocalization.string("Video to GIF")
+    case .resources: PulseLocalization.string("Resource Monitor")
     }
   }
 
@@ -17,6 +18,7 @@ enum ToolboxTool: String, CaseIterable, Hashable, Identifiable {
     switch self {
     case .videoToGif:
       PulseLocalization.string("Drop a video to create a sharp, compact GIF.")
+    case .resources: PulseLocalization.string("Inspect current usage and the last five minutes.")
     }
   }
 
@@ -24,6 +26,7 @@ enum ToolboxTool: String, CaseIterable, Hashable, Identifiable {
     switch self {
     case .videoToGif:
       "film"
+    case .resources: "waveform.path.ecg"
     }
   }
 }

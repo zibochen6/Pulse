@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UserNotifications
 
 @MainActor
 final class AppConfig: ObservableObject {
@@ -9,6 +10,7 @@ final class AppConfig: ObservableObject {
 
   private enum Key {
     static let launchAtLoginRequested = "launchAtLoginRequested"
+    static let resourceAlerts = "resourceAlerts"
     static let backgroundNetworkChecks = "backgroundNetworkChecks"
     static let showMenuBarLabel = "showMenuBarLabel"
     static let vipBalanceEnabled = "vipBalanceEnabled"
@@ -18,6 +20,9 @@ final class AppConfig: ObservableObject {
   }
 
   @Published private(set) var launchAtLoginRequested: Bool
+  @Published private(set) var resourceAlerts: Bool
+  @Published private(set) var resourceAlertsDenied = false
+  @Published private(set) var requestingResourceAlerts = false
   @Published private(set) var backgroundNetworkChecks: Bool
   @Published private(set) var showMenuBarLabel: Bool
   @Published private(set) var vipBalanceEnabled: Bool
@@ -38,6 +43,7 @@ final class AppConfig: ObservableObject {
     self.defaults = defaults
     self.loginItemService = loginItemService
     launchAtLoginRequested = defaults.bool(forKey: Key.launchAtLoginRequested)
+    resourceAlerts = defaults.bool(forKey: Key.resourceAlerts)
     backgroundNetworkChecks = defaults.bool(forKey: Key.backgroundNetworkChecks)
     showMenuBarLabel = defaults.bool(forKey: Key.showMenuBarLabel)
     vipBalanceEnabled = defaults.object(forKey: Key.vipBalanceEnabled) as? Bool ?? true
@@ -70,6 +76,23 @@ final class AppConfig: ObservableObject {
       windowTransparencyRange.upperBound, max(windowTransparencyRange.lowerBound, value))
     let step = windowTransparencyStep
     return ((clamped + step / 2) / step) * step
+  }
+
+  func setResourceAlerts(
+    _ enabled: Bool,
+    authorize: @MainActor () async -> Bool = {
+      guard PulseRuntimeServices().permitsLiveAccess else { return false }
+      return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]))
+        == true
+    }
+  ) async {
+    guard !requestingResourceAlerts else { return }
+    requestingResourceAlerts = true
+    defer { requestingResourceAlerts = false }
+    let granted = enabled ? await authorize() : false
+    resourceAlertsDenied = enabled && !granted
+    resourceAlerts = granted
+    defaults.set(granted, forKey: Key.resourceAlerts)
   }
 
   func setBackgroundNetworkChecks(_ enabled: Bool) {

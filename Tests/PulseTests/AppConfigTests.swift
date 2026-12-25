@@ -5,6 +5,27 @@ import XCTest
 
 @MainActor
 final class AppConfigTests: XCTestCase {
+  func testResourceAlertsRequireIndependentOptIn() async throws {
+    let (defaults, suiteName) = try makeDefaults()
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let service = FakeLoginItemService()
+    let config = AppConfig(defaults: defaults, loginItemService: service)
+    config.setBackgroundNetworkChecks(true)
+    XCTAssertFalse(config.resourceAlerts)
+    await config.setResourceAlerts(true) { false }
+    XCTAssertTrue(config.resourceAlertsDenied)
+    XCTAssertFalse(config.resourceAlerts)
+    await config.setResourceAlerts(true) { true }
+    XCTAssertTrue(AppConfig(defaults: defaults, loginItemService: service).resourceAlerts)
+    XCTAssertFalse(config.resourceAlertsDenied)
+    await config.setResourceAlerts(false) {
+      XCTFail("Turning off alerts should not request authorization")
+      return false
+    }
+    XCTAssertFalse(config.resourceAlerts)
+    XCTAssertTrue(config.backgroundNetworkChecks)
+  }
+
   func testBackgroundNetworkChecksRequireOptInAndPersist() throws {
     let (defaults, suiteName) = try makeDefaults()
     defer { defaults.removePersistentDomain(forName: suiteName) }

@@ -220,3 +220,28 @@ render in an `NSImageView` wrapper with `animates = !reduceMotion`, support
 drag-out, Show in Finder, Save As, and pasteboard copy carrying both file URL
 and raw `UTType.gif` bytes. Switching presets re-converts the current source
 reusing the generated output path.
+
+## Resource Monitor
+
+Home places one compact resource button inside the measured header below the
+existing toolbar. Keep the status item intact. Both that shortcut and a
+resource notification open the resource pane of the same toolbox. Switching
+tools must preserve GIF conversion state, pinning, and update holds.
+
+Share one app-owned controller. Collect outside the main actor and pause on
+sleep. Retain only five minutes of in-memory samples using continuous time.
+A gap or counter reset invalidates rates. Show unavailable values separately
+from zero. Host CPU uses all cores as 100%, a process uses one. Show disk scope,
+network scope, proxy limitations and partial totals. Revalidate helpers and
+group by app instance, never by name.
+
+History is read-only. Locate may only reveal the same live instance. Hold the
+target across reordering, check user, identity, path and protection again at
+execution, and never fall back to killing by name or a bare PID. Confirm actual
+exit. Offer force only after an unsuccessful normal request and require a
+separate confirmation. Exercise termination only on disposable fixtures.
+
+Resource alerts have their own opt-in preference. The simulation and test
+hosts must not start live monitoring, request notification permission or modify
+the user's actual preferences. Test both languages and appearances, history
+and identity changes, denial and cooldown, and the installed helper lifecycle.

@@ -238,6 +238,19 @@ struct SettingsView: View {
             binding: Binding(
               get: { config.backgroundNetworkChecks },
               set: { config.setBackgroundNetworkChecks($0) }))
+          Divider()
+          preferenceRow(
+            "Resource alerts",
+            detail: "Notify me after one minute of high CPU use or critical memory pressure.",
+            binding: Binding(
+              get: { config.resourceAlerts },
+              set: { enabled in Task { await config.setResourceAlerts(enabled) } })
+          )
+          .disabled(config.requestingResourceAlerts)
+          if config.resourceAlertsDenied {
+            Text("Allow notifications for Pulse in System Settings to receive resource alerts.")
+              .font(.system(size: 12)).foregroundStyle(PulseDesignTokens.destructive)
+          }
         }
       }
       Text("Appearance, language and reduced motion follow your Mac’s settings.")

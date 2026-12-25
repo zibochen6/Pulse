@@ -35,6 +35,8 @@ struct HomeView: View {
   var onOpenSettings: (SettingsDestination?, ProviderID?) -> Void = { _, _ in }
   var onOpenToolbox: () -> Void = {}
   var onRestartRequested: () -> Void = {}
+  var resources: ResourceController?
+  var onOpenResources: () -> Void = {}
   var networkStatus: NetworkStatusController?
   var clips: ClipController?
   var focusTimer = FocusTimerController()
@@ -84,6 +86,9 @@ struct HomeView: View {
     VStack(spacing: 0) {
       VStack(spacing: 0) {
         toolbar
+        if pages.page == .home, let resources {
+          ResourceSummaryView(controller: resources, open: onOpenResources)
+        }
         if pages.page == .home, let clips { ClipResultLink(clips: clips) { pages.showClipTask() } }
         if pages.page != .quickCopy {
           HomeProviderStrip(

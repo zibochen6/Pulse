@@ -125,6 +125,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     ? NetworkStatusController(
       monitor: UserDefaults.standard.bool(forKey: "integratedRouteMonitor") ? RouteMonitor() : nil,
       shared: SharedNetworkStatus.load) : nil
+  private let resources = ResourceController()
+  private var resourceSubscription: AnyCancellable?
   private var networkPageSubscription: AnyCancellable?
   private var backgroundSubscription: AnyCancellable?
   private var sleepSubscription: AnyCancellable?
@@ -192,7 +194,11 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     if config.vipBalanceEnabled { vipConfiguration.refresh() }
     if config.deepSeekBalanceEnabled { deepSeekConfiguration.refresh() }
     if Self.runtimeServices.permitsLiveAccess {
-      clipNotifications.register()
+      clipNotifications.register { [weak self] in self?.showToolbox(.resources) }
+      resourceSubscription = config.$resourceAlerts.sink { [weak self] enabled in
+        self?.resources.enableAlerts(enabled)
+      }
+      resources.start()
       clips.requestNotifications = { [weak self] in self?.clipNotifications.requestPermission() }
       clips.onFinish = { [weak self] result in
         if result.phase != .noClip { self?.clipNotifications.deliver(result) }
@@ -219,7 +225,10 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     sleepSubscription = NSWorkspace.shared.notificationCenter
       .publisher(for: NSWorkspace.willSleepNotification)
       .receive(on: RunLoop.main)
-      .sink { [weak self] _ in self?.networkStatus?.setSleeping(true) }
+      .sink { [weak self] _ in
+        self?.networkStatus?.setSleeping(true)
+        self?.resources.stop()
+      }
     networkPageSubscription = pages.$page.dropFirst().sink { [weak self] page in
       guard let self else { return }
       self.networkStatus?.setVisible(self.popover.isShown && page == .home)
@@ -229,6 +238,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
         self?.networkStatus?.setSleeping(false)
+        if Self.runtimeServices.permitsLiveAccess { self?.resources.start() }
         self?.focusTimer.finishIfDue()
         Task { [weak self] in await self?.todayBridge.refresh() }
       }
@@ -282,6 +292,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     hoverController.reset()
     stopTrackingPopoverInput()
     networkStatus?.setSleeping(true)
+    resources.stop()
     todayBridge.stop()
     credentialRefresh?.cancel()
     focusTimerSubscription?.cancel()
@@ -350,6 +361,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         },
         onOpenToolbox: { [weak self] in self?.showToolbox() },
         onRestartRequested: { [weak self] in self?.requestExit(restarting: true) },
+        resources: resources, onOpenResources: { [weak self] in self?.showToolbox(.resources) },
         networkStatus: networkStatus, clips: clips, focusTimer: focusTimer,
         antigravityUsage: antigravityUsage,
         todayBridge: todayBridge, todayPresentation: todayPresentation,
@@ -444,6 +456,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
   private func showToolbox(_ tool: ToolboxTool? = nil) {
     reopenIntent.clear()
+    if tool == .resources { resources.showLive() }
     toolboxPresentation.open(tool)
     if toolboxController == nil {
       let controller = ToolboxWindowController(
@@ -452,9 +465,10 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         rootView: ToolboxView(
           config: config,
           presentation: toolboxPresentation,
-          videoToGif: videoToGif
+          videoToGif: videoToGif, resources: resources
         ))
       controller.onOpenChanged = { [weak self] isOpen in
+        self?.resources.setVisible(isOpen && self?.toolboxPresentation.selectedTool == .resources)
         if !isOpen { self?.updates.scheduleAutomaticInstallWhenIdle() }
       }
       toolboxController = controller
