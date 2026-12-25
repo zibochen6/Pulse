@@ -58,6 +58,58 @@ final class ResourceViewTests: XCTestCase {
     XCTAssertEqual(ranking.items(in: frame).map { $0.target.id.pid }, [222, 220, 223, 221])
   }
 
+  func testHeldOrderRefreshesValuesButNeverReassignsAnExitedSlot() async {
+    let ranking = ResourceRanking()
+    let original = sample(0)
+    let initial = ranking.items(in: original)
+    let order = ResourceRankOrder(initial, ranking: ranking, timestamp: 1_000)
+    XCTAssertFalse(order.shouldRefresh(at: 5_999, held: false))
+    XCTAssertTrue(order.shouldRefresh(at: 6_000, held: false))
+    XCTAssertFalse(order.shouldRefresh(at: 100_000, held: true))
+
+    let python = original.processes[2]
+    let busy = ResourceUsage(
+      cpu: 250, memory: 512, read: 10, written: 10, download: 0, upload: 0)
+    let swapped = ResourceProcess(
+      id: python.id, name: python.name, path: python.path, app: nil, usage: busy)
+    let moved = ResourceProcess(
+      id: python.id, name: python.name, path: "/another", app: nil, usage: busy)
+    let recycled = ResourceProcess(
+      id: .init(pid: python.id.pid, start: 888, uid: python.id.uid),
+      name: python.name, path: python.path, app: nil, usage: busy)
+    func latest(_ replacement: [ResourceProcess]) -> [ResourceRanking.Item] {
+      ranking.items(
+        in: ResourceFrame(
+          id: 100_000, date: original.date, usage: original.usage, pressure: original.pressure,
+          processes: original.processes.filter { $0.id != python.id } + replacement,
+          networkUpdated: nil, gap: false))
+    }
+    let sorted = latest([swapped])
+    XCTAssertEqual(sorted.first?.target.id, python.id)
+    let pinned = order.updatingValues(from: sorted)
+    XCTAssertEqual(pinned.map(\.id), initial.map(\.id))
+    XCTAssertEqual(pinned[1].usage.cpu, 250)
+    XCTAssertTrue(pinned[1].available)
+    let changed = ResourceFrame(
+      id: 101_000, date: original.date, usage: original.usage, pressure: original.pressure,
+      processes: original.processes.filter { $0.id != python.id } + [swapped],
+      networkUpdated: nil, gap: false)
+    let expanded = order.toggling(initial[0].target.id, in: changed)
+    let rows = expanded.updatingValues(from: expanded.ranking.items(in: changed))
+    XCTAssertEqual(
+      rows.map(\.name), ["Example Browser", "Renderer", "Browser", "Python", "Python"])
+    let collapsed = expanded.toggling(initial[0].target.id, in: changed)
+    XCTAssertEqual(collapsed.updatingValues(from: sorted).map(\.id), initial.map(\.id))
+
+    for replacement in [[], [moved], [recycled]] {
+      let held = order.updatingValues(from: latest(replacement))
+      XCTAssertEqual(held.map(\.id), initial.map(\.id))
+      XCTAssertFalse(held[1].available)
+      XCTAssertNil(held[1].usage.cpu)
+      XCTAssertEqual(held[1].target.path, python.path)
+    }
+  }
+
   func testLocatingHistoricalProcessChecksIdentityAndExecutable() async {
     let original = sample(0).processes[2]
     let current = sample(1).processes[2]

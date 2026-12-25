@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-struct ResourceRanking {
+struct ResourceRanking: Equatable {
   var grouped = true
   var metric = ResourceMetric.cpu
   var descending = true
@@ -19,6 +19,18 @@ struct ResourceRanking {
     let usage: ResourceUsage
     let isChild: Bool
     let open: Bool?
+    var available = true
+
+    // Held slots carry identity only. Never leave an old reading or a live
+    // action in the place of an exited process.
+    var placeholder: Item {
+      let empty = ResourceUsage(
+        cpu: nil, memory: nil, read: nil, written: nil, download: nil, upload: nil)
+      return Item(
+        target: ResourceProcess(
+          id: target.id, name: target.name, path: target.path, app: target.app, usage: empty),
+        name: name, usage: empty, isChild: isChild, open: nil, available: false)
+    }
   }
 
   func items(in frame: ResourceFrame) -> [Item] {
@@ -58,17 +70,67 @@ struct ResourceRanking {
   }
 }
 
+struct ResourceRankOrder {
+  let timestamp: UInt64
+  let ranking: ResourceRanking
+  private let slots: [ResourceRanking.Item]
+
+  init(_ items: [ResourceRanking.Item], ranking: ResourceRanking, timestamp: UInt64) {
+    self.timestamp = timestamp
+    self.ranking = ranking
+    slots = items.map(\.placeholder)
+  }
+
+  func shouldRefresh(at time: UInt64, held: Bool) -> Bool {
+    !held && time >= timestamp && time - timestamp >= 5_000
+  }
+
+  // A disclosure changes only its own child rows. Sorting everything again here
+  // would immediately move the parent away from the pointer.
+  func toggling(_ parent: ResourceIdentity, in frame: ResourceFrame) -> ResourceRankOrder {
+    var next = ranking
+    let opening = next.expanded.insert(parent).inserted
+    if !opening { next.expanded.remove(parent) }
+    var rows = slots.filter { !$0.isChild || $0.target.app?.id != parent }
+    if opening, let index = rows.firstIndex(where: { !$0.isChild && $0.target.id == parent }) {
+      let existing = Set(rows.map(\.id))
+      let children = next.items(in: frame).filter {
+        $0.isChild && $0.target.app?.id == parent && !existing.contains($0.id)
+      }
+      rows.insert(contentsOf: children, at: index + 1)
+    }
+    return ResourceRankOrder(rows, ranking: next, timestamp: timestamp)
+  }
+
+  func updatingValues(from items: [ResourceRanking.Item]) -> [ResourceRanking.Item] {
+    let byKey = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+    return slots.map { slot in
+      guard let current = byKey[slot.id],
+        current.target.name == slot.target.name, current.target.path == slot.target.path,
+        current.target.app?.id == slot.target.app?.id,
+        current.target.app?.bundleID == slot.target.app?.bundleID
+      else { return slot }
+      return current
+    }
+  }
+}
+
 struct ResourceRankingView: View {
   let frame: ResourceFrame
   let historical: Bool
   @Binding var ranking: ResourceRanking
-  let highlight: ResourceIdentity?
+  @Binding var highlight: ResourceRanking.Item.Key?
+  @State private var hovering = false
+  @State private var order: ResourceRankOrder?
   @ObservedObject var controller: ResourceController
   let locate: (ResourceProcess) -> Void
   let quit: (ResourceProcess) -> Void
 
   var body: some View {
-    let items = ranking.items(in: frame)
+    let sorted = ranking.items(in: frame)
+    let items =
+      !historical && order?.ranking == ranking
+      ? order?.updatingValues(from: sorted) ?? sorted : sorted
     VStack(spacing: 0) {
       header
       Rectangle().fill(PulseDesignTokens.border).frame(height: 1)
@@ -84,24 +146,31 @@ struct ResourceRankingView: View {
               ForEach(items) { item in
                 ResourceRankingRow(
                   item: item, historical: historical, controller: controller,
-                  highlighted: item.target.id == highlight && !historical,
+                  highlighted: item.id == highlight && !historical,
+                  select: {
+                    guard !historical else { return }
+                    highlight = highlight == item.id ? nil : item.id
+                  },
                   toggle: {
+                    highlight = nil
                     let id = item.target.id
-                    if !ranking.expanded.insert(id).inserted { ranking.expanded.remove(id) }
+                    if !historical, let order {
+                      let updated = order.toggling(id, in: frame)
+                      self.order = updated
+                      ranking = updated.ranking
+                    } else if !ranking.expanded.insert(id).inserted {
+                      ranking.expanded.remove(id)
+                    }
                   }, locate: locate, quit: quit)
               }
             }
           }
-          .onChange(of: highlight) { id in
-            if let id {
-              proxy.scrollTo(
-                ResourceRanking.Item.Key(identity: id, isChild: false), anchor: .center)
-            }
+          .onChange(of: historical) { past in
+            if !past, let highlight { proxy.scrollTo(highlight, anchor: .center) }
           }
           .onAppear {
             if let highlight {
-              proxy.scrollTo(
-                ResourceRanking.Item.Key(identity: highlight, isChild: false), anchor: .center)
+              proxy.scrollTo(highlight, anchor: .center)
             }
           }
           .onChange(of: ranking.search) { _ in
@@ -115,15 +184,54 @@ struct ResourceRankingView: View {
     }
     .clipShape(RoundedRectangle(cornerRadius: PulseDesignTokens.cornerMedium))
     .pulsePaper(PulseDesignTokens.surface, radius: PulseDesignTokens.cornerMedium)
+    .onHover { hovering = $0 }
+    .onAppear { refresh(sorted) }
+    .onDisappear {
+      hovering = false
+      order = nil
+    }
+    .onChange(of: historical) { _ in refresh(sorted) }
+    .onChange(of: ranking) { value in
+      if order?.ranking != value { refresh(sorted) }
+    }
+    .onChange(of: frame.id) { time in
+      if order?.shouldRefresh(at: time, held: held) == true { refresh(sorted) }
+    }
+    .onChange(of: held) { holding in
+      if !holding { refresh(sorted) }
+    }
+  }
+
+  private var held: Bool {
+    !historical && (hovering || highlight != nil || controller.action?.pending == true)
+  }
+
+  private func refresh(_ items: [ResourceRanking.Item]) {
+    order = historical ? nil : ResourceRankOrder(items, ranking: ranking, timestamp: frame.id)
   }
 
   private var header: some View {
     HStack(spacing: 0) {
-      Text(PulseLocalization.string("Name"))
-        .padding(.leading, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 7) {
+        Text(PulseLocalization.string("Name"))
+        if !historical, highlight != nil {
+          Button(PulseLocalization.string("Resume sorting")) {
+            highlight = nil
+            refresh(ranking.items(in: frame))
+          }
+          .buttonStyle(.plain).foregroundStyle(PulseDesignTokens.accent)
+          .accessibilityIdentifier("resourceResume")
+        } else if !historical && hovering {
+          Text(PulseLocalization.string("Order held"))
+            .font(.system(size: 10)).foregroundStyle(PulseDesignTokens.accent)
+            .help(PulseLocalization.string("Move the pointer away to resume sorting."))
+        }
+      }
+      .padding(.leading, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
       ForEach(ResourceMetric.allCases, id: \.self) { metric in
         Button {
+          highlight = nil
           ranking.descending = ranking.metric == metric ? !ranking.descending : true
           ranking.metric = metric
         } label: {
@@ -168,6 +276,7 @@ private struct ResourceRankingRow: View {
   let historical: Bool
   @ObservedObject var controller: ResourceController
   let highlighted: Bool
+  let select: () -> Void
   let toggle: () -> Void
   let locate: (ResourceProcess) -> Void
   let quit: (ResourceProcess) -> Void
@@ -205,7 +314,10 @@ private struct ResourceRankingRow: View {
       Rectangle().fill(PulseDesignTokens.border.opacity(0.65)).frame(height: 0.5)
         .padding(.horizontal, 8).allowsHitTesting(false)
     }
+    .contentShape(Rectangle())
+    .onTapGesture(perform: select)
     .onHover { hovered = $0 }
+    .accessibilityAddTraits(highlighted ? .isSelected : [])
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("resourceRow.\(target.id.pid)")
   }
@@ -273,6 +385,12 @@ private struct ResourceRankingRow: View {
     .help(PulseLocalization.string(metric == .disk ? "↓ Read  ↑ Write" : "↓ Download  ↑ Upload"))
   }
 
+  private var unavailable: some View {
+    Text(PulseLocalization.string("Not found")).foregroundStyle(PulseDesignTokens.muted)
+      .font(.system(size: 10))
+      .help(PulseLocalization.string("No matching instance. The task may have exited."))
+  }
+
   @ViewBuilder private var operation: some View {
     if historical {
       if let current = controller.live(target.id), target.matchesLive(current) {
@@ -280,10 +398,10 @@ private struct ResourceRankingRow: View {
           .controlSize(.small)
           .accessibilityLabel(PulseLocalization.format("Locate %@ in Live", item.name))
       } else {
-        Text(PulseLocalization.string("Not found")).foregroundStyle(PulseDesignTokens.muted)
-          .font(.system(size: 10))
-          .help(PulseLocalization.string("No matching instance. The task may have exited."))
+        unavailable
       }
+    } else if !item.available {
+      unavailable
     } else if let reason = controller.restriction(target) {
       Image(systemName: "lock").foregroundStyle(PulseDesignTokens.muted)
         .frame(width: 35, height: 24)

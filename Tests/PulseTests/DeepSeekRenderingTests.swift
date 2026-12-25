@@ -101,6 +101,14 @@ final class DeepSeekRenderingTests: XCTestCase {
     XCTAssertGreaterThan(colored, 45, "A white tile or monochrome fallback is insufficient")
   }
 
+  func testResourceSummarySharesOnlyMatchingMemoryUnits() {
+    let gib = Double(1 << 30)
+    XCTAssertEqual(ResourceSummaryView.memoryText(10.5 * gib, capacity: 24 * gib), "10.5 / 24 GB")
+    XCTAssertEqual(ResourceSummaryView.memoryText(nil, capacity: 24 * gib), "— / 24 GB")
+    XCTAssertEqual(ResourceSummaryView.memoryText(0.5 * gib, capacity: 24 * gib), "512 MB / 24 GB")
+    XCTAssertEqual(ResourceSummaryView.memoryText(900 * gib, capacity: 1024 * gib), "900 GB / 1 TB")
+  }
+
   func testResourceEntryKeepsHomeActionsAndOpensTheSameToolbox() throws {
     let suite = "PulseResourceHome.\(UUID())"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -159,6 +167,14 @@ final class DeepSeekRenderingTests: XCTestCase {
         ] {
           XCTAssertEqual(try XCTUnwrap(capture.frames[id]), try XCTUnwrap(reference[id]), id)
         }
+        let summary = try XCTUnwrap(capture.frames["resourceSummary"])
+        let card = try XCTUnwrap(capture.frames["openUsageButton"])
+        XCTAssertEqual(summary.minX, PulseDesignTokens.contentInset, accuracy: 0.5)
+        XCTAssertEqual(
+          summary.maxX, HomeView.popoverSize.width - PulseDesignTokens.contentInset, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(card.minY - summary.maxY, 6)
+        XCTAssertEqual(
+          card.minY - (try XCTUnwrap(reference["openUsageButton"])).minY, 30, accuracy: 0.5)
         try save(bitmap, to: out.appendingPathComponent("\(appearance.rawValue)-home.png"))
         root.onOpenResources()
         XCTAssertEqual(presentation.selectedTool, .resources)

@@ -228,6 +228,16 @@ existing toolbar. Keep the status item intact. Both that shortcut and a
 resource notification open the resource pane of the same toolbox. Switching
 tools must preserve GIF conversion state, pinning, and update holds.
 
+Keep the Home readout borderless and align its numbers independently of
+changing digit counts. Leave space before the provider cards without increasing
+the measured header height.
+
+Update live readings independently of row order. Hold positions across the
+whole table during hover and selection, including a target located from history.
+Expand only the requested family. An exited or changed instance keeps an
+unavailable slot without an action until sorting resumes. Cover swapped ranks,
+PID reuse and parent/child duplicates in regression tests.
+
 Share one app-owned controller. Collect outside the main actor and pause on
 sleep. Retain only five minutes of in-memory samples using continuous time.
 A gap or counter reset invalidates rates. Show unavailable values separately

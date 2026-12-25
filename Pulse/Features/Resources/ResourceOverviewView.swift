@@ -91,35 +91,61 @@ struct ResourceSummaryView: View {
   @ObservedObject var controller: ResourceController
   let open: () -> Void
 
+  @State private var hovered = false
+
   var body: some View {
     let frame = controller.latest
     Button(action: open) {
-      HStack(spacing: 5) {
-        Image(systemName: "waveform.path.ecg").foregroundStyle(PulseDesignTokens.accent)
-        Text(verbatim: "CPU " + ResourceFormat.percent(frame?.usage.cpu))
-          .foregroundStyle(
-            (frame?.usage.cpu ?? 0) > 90 ? PulseDesignTokens.destructive : PulseDesignTokens.ink)
-        Spacer(minLength: 2)
-        Text(PulseLocalization.string("Memory"))
-        Text(
-          verbatim: ResourceFormat.bytes(frame?.usage.memory).replacingOccurrences(
-            of: " GB", with: "")
-            + " / " + ResourceFormat.bytes(ResourceFormat.capacity))
-        Spacer(minLength: 2)
+      HStack(spacing: 0) {
+        reading("cpu", "CPU", ResourceFormat.percent(frame?.usage.cpu))
+          .frame(width: 101, alignment: .leading)
+        reading("memorychip", "RAM", Self.memoryText(frame?.usage.memory))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.trailing, 9)
         PressureBadge(pressure: frame?.pressure)
-        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+          .font(.system(size: 11, weight: .medium))
           .foregroundStyle(PulseDesignTokens.muted)
+        Image(systemName: "chevron.right")
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(hovered ? PulseDesignTokens.accent : PulseDesignTokens.muted)
+          .padding(.leading, 8)
       }
-      .font(.system(size: 11.5, weight: .medium))
-      .monospacedDigit()
-      .lineLimit(1).minimumScaleFactor(0.82)
-      .padding(.horizontal, 9).frame(height: 28)
+      .lineLimit(1).minimumScaleFactor(0.84)
+      .padding(.horizontal, 6)
+      .frame(height: 18)
+      .contentShape(Rectangle())
     }
-    .buttonStyle(PulseProviderStatusStyle(paper: PulseDesignTokens.taskCardSurface))
+    .buttonStyle(PulseRowButtonStyle(isHovered: hovered))
+    .onHover { hovered = $0 }
+    .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
+      ["resourceSummary": $0]
+    }
     .padding(.horizontal, PulseDesignTokens.contentInset)
-    .padding(.vertical, 1)
+    .padding(.bottom, 6)
     .help(PulseLocalization.string("Open Resource Monitor"))
     .accessibilityIdentifier("resourceSummary")
+  }
+
+  private func reading(_ symbol: String, _ label: String, _ value: String) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).font(.system(size: 12))
+        .frame(width: 15).accessibilityHidden(true)
+      Text(PulseLocalization.string(label))
+      Text(verbatim: value)
+        .fontWeight(.semibold).monospacedDigit()
+        .foregroundStyle(PulseDesignTokens.ink)
+    }
+    .font(.system(size: PulseDesignTokens.caption, weight: .medium))
+    .foregroundStyle(PulseDesignTokens.muted)
+  }
+
+  static func memoryText(_ bytes: Double?, capacity: Double = ResourceFormat.capacity) -> String {
+    let used = ResourceFormat.bytes(bytes)
+    let total = ResourceFormat.bytes(capacity)
+    // Share the unit only when both readings use it.
+    let unit = total.split(separator: " ").last.map { " " + $0 } ?? ""
+    let amount = used.hasSuffix(unit) ? String(used.dropLast(unit.count)) : used
+    return amount + " / " + total
   }
 }
 

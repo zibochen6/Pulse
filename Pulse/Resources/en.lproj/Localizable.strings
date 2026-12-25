@@ -563,6 +563,7 @@
 "“%@” is already a habit for today." = "“%@” is already a habit for today.";
 "Resource Monitor" = "Resource Monitor";
 "CPU" = "CPU";
+"RAM" = "RAM";
 "Memory" = "Memory";
 "Disk" = "Disk";
 "Network" = "Network";
@@ -624,3 +625,6 @@
 "Permission denied." = "Permission denied.";
 "The quit request could not be sent." = "The quit request could not be sent.";
 "Could not confirm that the process exited." = "Could not confirm that the process exited.";
+"Resume sorting" = "Resume sorting";
+"Order held" = "Order held";
+"Move the pointer away to resume sorting." = "Move the pointer away to resume sorting.";

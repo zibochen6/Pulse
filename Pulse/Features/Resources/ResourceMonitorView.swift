@@ -5,7 +5,7 @@ struct ResourceMonitorView: View {
   @Environment(\.pulseHasWindowTitlebar) private var hasWindowTitlebar
   @State private var ranking = ResourceRanking()
   @State private var selection: UInt64?
-  @State private var highlight: ResourceIdentity?
+  @State private var highlight: ResourceRanking.Item.Key?
   @State private var confirmation: Prompt?
   @State private var failedToLocate = false
 
@@ -21,6 +21,7 @@ struct ResourceMonitorView: View {
       HStack(spacing: 7) {
         ForEach(ResourceMetric.allCases, id: \.self) { metric in
           ResourceMetricCard(metric: metric, frame: frame, selected: metric == ranking.metric) {
+            highlight = nil
             ranking.metric = metric
             ranking.descending = true
           }
@@ -34,7 +35,7 @@ struct ResourceMonitorView: View {
       if let frame {
         ResourceRankingView(
           frame: frame, historical: selection != nil, ranking: $ranking,
-          highlight: highlight, controller: controller, locate: locate,
+          highlight: $highlight, controller: controller, locate: locate,
           quit: { confirmation = Prompt(target: $0, force: false) })
       } else {
         Text(
@@ -109,10 +110,19 @@ struct ResourceMonitorView: View {
       Spacer()
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(PulseDesignTokens.muted)
-        TextField(PulseLocalization.string("Name or PID"), text: $ranking.search)
-          .textFieldStyle(.plain).accessibilityIdentifier("resourceSearch")
+        TextField(
+          PulseLocalization.string("Name or PID"),
+          text: Binding(
+            get: { ranking.search },
+            set: {
+              highlight = nil
+              ranking.search = $0
+            })
+        )
+        .textFieldStyle(.plain).accessibilityIdentifier("resourceSearch")
         if !ranking.search.isEmpty {
           Button {
+            highlight = nil
             ranking.search = ""
           } label: {
             Image(systemName: "xmark.circle.fill")
@@ -198,7 +208,7 @@ struct ResourceMonitorView: View {
     ranking.search = ""
     ranking.grouped = false
     selection = nil
-    highlight = current.id
+    highlight = .init(identity: current.id, isChild: false)
   }
 
   private struct Prompt: Identifiable {

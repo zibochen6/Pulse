@@ -563,6 +563,7 @@
 "“%@” is already a habit for today." = "“%@”已是今日习惯，无需重复添加。";
 "Resource Monitor" = "资源监控";
 "CPU" = "CPU";
+"RAM" = "内存";
 "Memory" = "内存";
 "Disk" = "磁盘";
 "Network" = "网络";
@@ -624,3 +625,6 @@
 "Permission denied." = "没有操作权限。";
 "The quit request could not be sent." = "无法发送退出请求。";
 "Could not confirm that the process exited." = "无法确认进程是否已退出。";
+"Resume sorting" = "恢复排序";
+"Order held" = "排序已暂停";
+"Move the pointer away to resume sorting." = "将鼠标移出列表即可恢复排序。";

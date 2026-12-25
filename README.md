@@ -2,7 +2,7 @@
 
 Pulse is an early-stage, local-first macOS menu bar assistant for people who use AI services every day. The intended product brings AI usage status and daily to-dos into one quick daily entry point.
 
-**Pulse 0.1.45** adds a Resource Monitor for investigating slowdowns, including the last five minutes of activity.
+**Pulse 0.1.46** keeps Resource Monitor rows steady while you choose a task and simplifies the Home readout.
 
 The menu bar remains Codex-only. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
 
@@ -10,12 +10,12 @@ The menu bar remains Codex-only. Select a provider to inspect its own usage, or 
 
 ## Download and install
 
-Download [Pulse 0.1.45](https://github.com/zibochen6/Pulse/releases/tag/v0.1.45)
+Download [Pulse 0.1.46](https://github.com/zibochen6/Pulse/releases/tag/v0.1.46)
 for macOS 13 or newer (Apple Silicon and Intel). Open the DMG and drag Pulse
 to Applications. Quit the previous Pulse instance before replacing it, then
 launch `/Applications/Pulse.app`; its settings and task storage are retained.
-The release publishes `Pulse-0.1.45.dmg` with a SHA-256 checksum for manual
-installs, plus `Pulse-0.1.45.zip` and its checksum for the in-app updater; the
+The release publishes `Pulse-0.1.46.dmg` with a SHA-256 checksum for manual
+installs, plus `Pulse-0.1.46.zip` and its checksum for the in-app updater; the
 DMG and ZIP contain the same signed app.
 
 This preview is signed with an Apple Development certificate, **not Developer ID
@@ -23,12 +23,14 @@ signed or notarized**. macOS may block first launch. If you trust the downloaded
 build, use the available **Open Anyway** option in System Settings → Privacy &
 Security after attempting to launch; follow [Apple's guidance](https://support.apple.com/102445)
 and do not disable Gatekeeper. Source builds
-remain available below. See [0.1.45 release notes](docs/releases/0.1.45.md) for
+remain available below. See [0.1.46 release notes](docs/releases/0.1.46.md) for
 changes and current limits.
 
 ## Resource Monitor
 
 Click the CPU and memory strip on Home, or open **Toolbox → Resource Monitor**. Select CPU, memory, disk or network to change the graph and sort order. Expand an app to inspect its processes or switch to **All processes** and search by name or PID. System CPU uses the whole Mac as 100%. Each process uses one core as 100%, so multicore work can exceed that value.
+
+Live readings update while the pointer is over the table, but the rows stay in place. Click a row to hold its position after moving away. Choose **Resume sorting** to clear the selection. Without interaction the list reorders about every five seconds.
 
 Click a spike on the graph to see the ranking at that time. **Locate** takes you to the same running instance in Live. Check its name, path and PID before choosing **Quit** for an app or **End** for a background task. If the request does not work, **Force Quit** requires separate confirmation and may lose unsaved work. Protected or unverified targets are read-only. Pulse never ends a task in response to a spike.
 
@@ -223,7 +225,7 @@ See [UI layout and interaction](docs/ui-layout-refactor.md), [Codex integration]
 
 ## 中文简介
 
-**0.1.45 新增资源监控。** 点击首页的 CPU 和内存摘要，或打开「工具箱 → 资源监控」。点选曲线上的峰值即可回看当时的占用排行。点击「定位」找到仍在运行的同一任务，核对名称、进程号和路径后再决定是否退出。强制退出可能丢失未保存的数据。记录仅在本机内存中保留最近 5 分钟。「设置 → 通用 → 资源异常提醒」默认关闭。
+**0.1.46 改进资源监控。** 鼠标进入排行后，数值继续刷新，行的位置保持不动。点击一行可持续选中，点击「恢复排序」即可解除。 点击首页的 CPU 和内存摘要，或打开「工具箱 → 资源监控」。点选曲线上的峰值即可回看当时的占用排行。点击「定位」找到仍在运行的同一任务，核对名称、进程号和路径后再决定是否退出。强制退出可能丢失未保存的数据。记录仅在本机内存中保留最近 5 分钟。「设置 → 通用 → 资源异常提醒」默认关闭。
 
 Pulse 是本地优先的 macOS 菜单栏工具，将 AI 服务状态和每日待办放在一起。0.1.38 支持把监测合入 Pulse。集成模式默认关闭，开启后右键网络徽标可查看各站检测、线路历史、暂停和通知。龙猫云只提醒。已有托管策略组的 Clash TUN 可在没有其他系统代理时同步本机订阅和故障切换。退出 Pulse 即停止监测。首页左上角显示出口地区和多站首字节时间的中位数。悬停可查看完整公网 IP 和各站明细，点击即可重新检测。在「设置 → 通用」可开启后台检测，活跃时约每分钟更新，空闲时降低频率。可用时复用龙猫守护的近期测速，IP 只保存在内存中。今日待办跟随文件变化更新。可从上方链接下载新版本。
 
