@@ -8,9 +8,10 @@ window keeps one live surface over its native backdrop.
 | --- | --- |
 | Press or keyboard focus | Immediate fill or focus indication |
 | Release or hover | 90 ms release, 120 ms hover, stable hit area |
-| Route or status change | 140 ms opacity feedback, input available immediately |
-| Composer or drop | Immediate entry focus and local zero-bounce options or reorder feedback |
-| Task completion | 180 ms checkbox and strike-through feedback |
+| Route change | Immediate toolbar title and input, 140 ms body fade |
+| Composer or drop | Immediate entry focus, 120 ms options fade-in, 160 ms for an explicit tag move |
+| Task completion | Fill, check and line start together and finish in 60, 85 and 115 ms respectively |
+| Undo completion | Retract the line and restore the original text and checkbox in 85 ms |
 | Async activity | Static idle glyph until 150 ms, then a fixed-size busy glyph |
 | Scroll, drag, glass, timer values | Direct feedback |
 
@@ -22,6 +23,14 @@ available height.
 Reduce Motion makes custom feedback immediate, disables native popover motion
 and drag return animation, and uses a static busy glyph.
 
+Task feedback starts when a local save is confirmed or a Today change is
+queued on the Mac. The line follows the original text on each wrapped line.
+The header count changes in place. While Today is open, sync updates the
+rows without moving them. Its pending count stays in the header and the
+clock uses the row's existing trailing slot. Return to Today from another
+tab or page, or reopen the panel on Today, to see unfinished items first.
+Local lists always keep their saved order.
+
 The inline Todo composer already has a native field before Add is pressed.
 The action transfers first responder to the field editor in the same event.
 A request remains pending until that editor is confirmed. Published draft
@@ -31,6 +40,10 @@ layout and bridge refreshes.
 Quick Copy confirms a successful plain-text pasteboard write in the row's
 existing trailing slot. The latest click owns the 1.4-second confirmation and
 its timer. Under Reduce Motion, the same confirmation appears immediately.
+Copy GIF reserves space for both button labels. The latest successful copy
+shows a check for two seconds. A failed attempt clears that confirmation
+immediately. Model detection reports its status right away and reuses the
+refresh button for the delayed busy indicator.
 
 ## Pointer lifecycle
 

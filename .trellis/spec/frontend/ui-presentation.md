@@ -50,10 +50,21 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   NSMenu tracking brackets menu holds; native NSDraggingSource end handles drop,
   outside release and Escape. `dropExited` must not terminate a drag hold.
 - Shared adaptive tokens own color, spacing and motion. Press and keyboard
-  focus update immediately. Scope release and hover animation to the fill, and
-  use a 140 ms opacity transition for semantic changes. Use zero-bounce
-  settling for local options and reorder feedback. Geometry from background
-  updates and the inline input's first focus take effect immediately.
+  focus update immediately. Scope release and hover animation to the fill.
+  Route changes replace the toolbar title directly. Only the new live body
+  fades in over 140 ms. Avoid overlapping different titles or task counts.
+  Fade in the composer options alone over 120 ms. Keep native field geometry,
+  first focus and option removal immediate. The 160 ms tag reorder starts
+  only on a new non-nil `pendingTagOrder`. Acknowledgments, creation and
+  deletion cannot start it.
+- For local and Today rows use `TaskCheckboxGlyph(completed:)` with
+  `TaskCompletionTitle(text:completed:)`. After a verified save or durable
+  enqueue, fill, check stroke and text strike start together (60/85/115 ms).
+  Reverse from the current progress in 85 ms. Use the native text layout
+  for each line. Restrict the masked strike overlay to intermediate frames,
+  exclude it from hit testing and accessibility, and keep the text readable.
+  Pending controls remain disabled with undimmed glyphs. Preserve each row's
+  bounds, identity and other actions. Reduce Motion displays the final state.
 - Share the 150 ms busy glyph for ongoing activity. Reserve the slot and update
   the true state and action availability immediately. An operation ending
   before the threshold keeps its previous glyph. Unmounting cancels pending
@@ -87,8 +98,13 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   rows. When paired with Obsidian, `HomeTaskLists` keeps the shared `TaskTagBar`
   pinned above Today Tasks (default tab labeled Today Tasks, custom tag tabs
   alongside it) and keeps `LocalDeletionUndoBar` visible across tabs. Today
-  habit rows display a muted repeat badge and omit delete actions. Switching to
-  any custom tag restores the full popover height; Settings → Tasks always shows
+  habit rows display a muted repeat badge and omit delete actions. The pending
+  count uses the existing header and the clock uses the trailing action slot.
+  Keep the offline explanation and actionable failure banners available.
+  Give failures and tasks separate lazy stacks in the same scroll view.
+  Mixing tall notices into the task estimate makes compact height oscillate.
+  A single conflict should expand the card once and dismissal restore its size.
+  Settings → Tasks always shows
   Obsidian pairing, the completion review log card, and custom tag management.
   Quick Copy rows show
   saved names and reserve the trailing confirmation slot so the copy label
@@ -120,6 +136,8 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
 | Menu ends during drag/editor | Other source still holds panel |
 | Old end callback after reset | Does not release new lease |
 | Reduce Motion press | No instantaneous scale change either |
+| Quick model detection ends within 150 ms | The refresh icon stays put and status text updates immediately |
+| GIF copy succeeds then fails | Clear prior success and its timer, keep Save As in place |
 | Chinese dynamic message | Correct localized format with all arguments |
 
 ## 5. Good / Base / Bad Cases
@@ -218,7 +236,10 @@ cancellation terminates the active subprocess. If FFmpeg is unavailable, it
 falls back to `AVAssetImageGenerator` + `ImageIO` GIF encoding. Completed GIFs
 render in an `NSImageView` wrapper with `animates = !reduceMotion`, support
 drag-out, Show in Finder, Save As, and pasteboard copy carrying both file URL
-and raw `UTType.gif` bytes. Switching presets re-converts the current source
+and raw `UTType.gif` bytes. Size `GifCopyButton` for both localized labels.
+Switch text and icon immediately, animating only the confirmation tint. The
+last successful copy owns two seconds of feedback. Failure clears it.
+Switching presets re-converts the current source
 reusing the generated output path.
 
 ## Resource Monitor

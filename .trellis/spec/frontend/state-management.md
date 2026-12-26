@@ -202,16 +202,24 @@ pages.showUsage(.deepSeek)
 The app delegate owns one `LocalTaskController` and one
 `LocalTaskPresentation`, injected into Home and Settings. Tabs, quick entry, editing and
 Settings use that shared state. The optional Obsidian Today surface shares one
-`TodayTaskBridge` and one `TodayTaskPresentation` across Home and Settings. A
-paired vault makes Today the only task surface and hides local tag management
-in Settings. A missing heartbeat still shows Today with its sync status.
-Disconnecting the vault restores the native interface and retained drafts.
+`TodayTaskBridge` and one `TodayTaskPresentation` across Home and Settings.
+Pairing replaces the first tab with Today. Custom local tag tabs and Settings
+tag management stay available. A missing heartbeat keeps Today and its sync
+status visible. Disconnect restores the local default tab and retained drafts.
 Tests use isolated defaults and temporary stores.
 
 ### 2. Interfaces and ownership
 
 - `LocalTaskController` owns confirmed document, pending operations, errors,
   task-specific completion retries and bounded session deletion/undo history.
+- `TodayTaskBridge.currentDay` publishes day changes even when every row is
+  equal. `TodayTaskPresentation.beginPopoverVisit()` runs on an actual open
+  attempt after the presentation guards. End the visit on failed presentation
+  or did-close. A retained host can reopen without a page transition.
+- `TodayTaskOrder.update(_:in:)` keeps just IDs scoped to vault, day and
+  popover visit in the mounted Today view. Always render the latest bridge
+  values. Retain surviving IDs in order, then append new IDs in source order.
+  Discard the order on scope changes and when leaving the tab or Home page.
 - `LocalTaskPresentation` owns selection, separate per-list quick drafts,
   existing-task edit state and tag-management input. Recreating a view or
   closing the popover does not discard this owner.
@@ -280,10 +288,15 @@ Tests use isolated defaults and temporary stores.
   must give that input a fresh creation ID; reusing a committed ID with divergent
   content causes `taskConflict`. Editor/tag pending guards likewise survive
   view remounts, and older results cannot clear newer versions of the intent.
-- Completed rows stay exactly where they are: dimmed/struck through, in stored
+- Completed local rows stay exactly where they are, dimmed/struck through, in stored
   order, with no section heading and no collapse state. Checkbox is
   disabled immediately. Keep its previous glyph for 150 ms, then show busy
   feedback if still pending. Use a static clock with Reduce Motion.
+- In Today, reconcile the current frame before drawing. A refresh, receipt,
+  focus change or reselecting Today keeps the order. Re-entry uses the latest
+  bridge grouping, unfinished first. Block duplicate submissions for the
+  same task through enqueue and receipt while keeping adjacent tasks usable.
+  Preserve per-vault drafts through every visit.
 - Reserve delete-control width; hover/focus changes visibility without text
   reflow. Keyboard and context-menu actions reach delete. Row/editor delete
   has no confirmation and exposes Undo after confirmed removal. Controller
@@ -315,6 +328,9 @@ Tests use isolated defaults and temporary stores.
 | Popover closes / Settings visited | Drafts remain; returning reinstates relevant editing protection. |
 | Collapsed draft or unfocused empty input | Normal pointer dismissal resumes; retained text stays available. |
 | All rows completed | Each row stays in place, struck through; list height is unchanged. |
+| Today A, B, C and A completed | Show A, B, C through the receipt. Next visit shows B, C, A. |
+| Same titles or a temporary add ID replaced | Reconcile unique IDs only. Remove missing rows. |
+| Day changes without a different task array | Discard the previous day's display order. |
 | Delete then another edit then Undo | Restore target only; subsequent edit persists. |
 | Save/restore fails | Retain input/receipt and offer retry; no false success. |
 
@@ -327,6 +343,12 @@ Tests use isolated defaults and temporary stores.
   selection while updating only confirmed storage and the matching saved draft.
 
 ### 6. Tests Required
+
+In `TodayTaskBridgeTests`, click the same checkbox coordinate before and
+after a receipt and check the durable operation's target. Check re-entry
+through a tag, page or retained popover, same-day refresh, conflict recovery,
+unchanged-row date rollover, and compact height within 0.5 pt. Compare
+multiline strike pixels with native text in `LocalTasksRenderingTests`.
 
 Exercise real presentation transitions across lists/recreated views and stale
 save responses, not duplicate copies of view logic. Assert default Todo plus
@@ -344,6 +366,10 @@ acceptance. Record native mouse/keyboard validation separately and explicitly
 report when desktop automation is unavailable.
 
 ### 7. Wrong vs Correct
+
+Rendering the newly grouped bridge array first and correcting it in
+`onChange` can move the target for one frame. Compute the reconciled rows
+for the current body and retain only that visit's ID order for later updates.
 
 ```swift
 // Wrong: default guidance disappears when a custom tag exists.

@@ -52,6 +52,12 @@ change. Schedule expiry from the 12-second heartbeat and refresh on wake, day
 change and a low-frequency fallback. Check file ownership and bytes even when
 reusing a decoded client document.
 
+Publish `TodayTaskBridge.currentDay` independently of row equality after
+the generation and observation-order checks. Reset it on vault replacement.
+Keep the bridge's unfinished-first projection and source order within each
+group. The [view's visit order](../frontend/state-management.md#built-in-tasks)
+is transient. Never persist it to a board, queue, cache or completion log.
+
 ## Consistency checks
 
 - Revalidate task identity, date, title and completion against the current
