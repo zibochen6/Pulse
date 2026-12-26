@@ -73,6 +73,45 @@ final class LocalTaskInteractionStorageTests: XCTestCase {
     XCTAssertEqual(try Data(contentsOf: url), bytes)
   }
 
+  func testCanonicalListsRereadExternalEditsWithoutRewritingOrBackingUp() async throws {
+    let url = try storageURL()
+    let tags = (0..<100).map { TaskTag(name: "List \($0)") }
+    let task = LocalTask(text: "Last list", tagIDs: [tags[99].id])
+    var document = LocalTaskDocument(tasks: [LocalTask(text: "Todo"), task], tags: tags)
+    let store = LocalTaskStore(fileURL: url, writer: InteractionNoWriteWriter())
+    _ = try seed(document, at: url)
+    let loaded = try await store.load()
+    XCTAssertEqual(loaded.document, document)
+
+    document.tasks[1].tagIDs = [tags[0].id]
+    let bytes = try seed(document, at: url)
+    let reset = try await store.mutate(.resetRepeatingTasks(today: .now))
+    XCTAssertEqual(reset.document, document)
+    XCTAssertEqual(try Data(contentsOf: url), bytes)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: store.compatibilityBackupURL.path))
+  }
+
+  func testMultipleMembershipAloneTriggersMigrationOnlyAfterFullValidation() async throws {
+    let url = try storageURL()
+    let work = TaskTag(name: "Work")
+    let home = TaskTag(name: "Home")
+    let multiple = LocalTask(text: "Two lists", tagIDs: [work.id, home.id])
+    let dangling = LocalTask(text: "Invalid", tagIDs: [UUID()])
+    let store = LocalTaskStore(fileURL: url)
+    var document = LocalTaskDocument(tasks: [multiple, dangling], tags: [work, home])
+    let corrupt = try seed(document, at: url)
+    await assertError(.corruptDocument) { try await store.load() }
+    XCTAssertEqual(try Data(contentsOf: url), corrupt)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: store.compatibilityBackupURL.path))
+
+    document.tasks.removeLast()
+    let original = try seed(document, at: url)
+    let migrated = try await store.load()
+    document.tasks[0].tagIDs = [work.id]
+    XCTAssertEqual(migrated.document, document)
+    XCTAssertEqual(try Data(contentsOf: store.compatibilityBackupURL), original)
+  }
+
   func testLegacyNormalizationUsesOriginalTagOrderAndBacksUpExactBytesOnce() async throws {
     let url = try storageURL()
     let work = TaskTag(name: "Work")

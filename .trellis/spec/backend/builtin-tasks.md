@@ -62,6 +62,11 @@ ambiguous write/verification failure.
   merge into default Todo; multiple memberships keep the first tag in original
   tag creation order, with a selected legacy Todo resolving to default. Preserve
   task ID, text, completion, repeat data and order. New writes enforce <=1 ID.
+- Detect the list format during full document validation. Only a valid
+  document with no reserved Todo tag and at most one membership per task may
+  skip normalization. A later invalid row must still fail before backup or
+  write. A no-op may reuse this transaction's validated reread. Never reuse
+  a prior transaction's snapshot to skip conflict or day-boundary checks.
 - Before normalization changes source bytes, save and verify the exact original
   bytes at the compatibility backup path. Never overwrite a different existing
   backup. A failed backup leaves the source unchanged. Repeated normalized loads

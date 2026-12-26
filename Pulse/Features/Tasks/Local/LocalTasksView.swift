@@ -486,10 +486,9 @@ struct LocalTasksView: View {
 
   private var isInteracting: Bool { presentation.isInteractionActive }
 
-  private var compactHeight: CGFloat? {
+  private func compactHeight(taskCount: Int) -> CGFloat? {
     guard presentation.editDraft == nil, controller.initialLoadState == .loaded else { return nil }
-    let tasks = controller.tasks(matching: presentation.selectedFilter)
-    guard tasks.count < 12, let rowHeight, let footerHeight else { return nil }
+    guard taskCount < 12, let rowHeight, let footerHeight else { return nil }
     let chrome: CGFloat =
       showsTagBar
       ? ownTagBarHeight + (presentation.tagIntent == nil ? 0 : ownTagEntryHeight)
@@ -506,6 +505,9 @@ struct LocalTasksView: View {
   }
 
   var body: some View {
+    let tasks =
+      presentation.editDraft == nil ? controller.tasks(matching: presentation.selectedFilter) : []
+    let height = compactHeight(taskCount: tasks.count)
     VStack(spacing: 0) {
       if let draft = presentation.editDraft {
         LocalTaskEditor(
@@ -520,7 +522,7 @@ struct LocalTasksView: View {
         )
         .transition(.identity)
       } else {
-        taskList
+        taskList(tasks)
       }
       if showsUndoBar {
         LocalDeletionUndoBar(controller: controller, presentation: presentation)
@@ -537,14 +539,14 @@ struct LocalTasksView: View {
       if presentation.tagIntent == nil { ownTagEntryHeight = 0 }
       if controller.deletionHistory.isEmpty { ownUndoBarHeight = 0 }
       onEditingChanged(isInteracting)
-      onHeight?(compactHeight)
+      onHeight?(compactHeight(taskCount: tasks.count))
     }
     .task {
       if controller.document == nil { await controller.refresh() }
       await controller.resetRepeatingTasks()
     }
     .onChange(of: isInteracting) { onEditingChanged($0) }
-    .onChange(of: compactHeight) { onHeight?($0) }
+    .onChange(of: height) { onHeight?($0) }
     .onChange(of: presentation.tagIntent == nil) { hidden in
       if hidden { ownTagEntryHeight = 0 }
     }
@@ -567,7 +569,7 @@ struct LocalTasksView: View {
     }
   }
 
-  private var taskList: some View {
+  private func taskList(_ tasks: [LocalTask]) -> some View {
     VStack(spacing: 0) {
       if showsTagBar {
         TaskTagBar(
@@ -590,7 +592,7 @@ struct LocalTasksView: View {
           .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
             if height != errorBannerHeight { errorBannerHeight = height }
           }
-        taskScrollView
+        taskScrollView(tasks)
       case .loading:
         initialTaskContent {
           Label {
@@ -639,9 +641,8 @@ struct LocalTasksView: View {
     return PulseLocalization.format("%lld remaining", remaining)
   }
 
-  private var taskScrollView: some View {
+  private func taskScrollView(_ tasks: [LocalTask]) -> some View {
     let filter = presentation.selectedFilter
-    let tasks = controller.tasks(matching: filter)
     let completedCount = tasks.count(where: \.completed)
     let measuresRows = tasks.count < 12
     let emptyMessage = filter == .untagged ? "No tasks yet" : "No tasks in this tag"

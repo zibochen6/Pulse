@@ -290,8 +290,9 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
       }
       var updated = original
       try Self.apply(mutation, to: &updated)
-      try Self.validate(updated, singleList: true)
+      // The transaction's reread already validated the unchanged document.
       guard updated != original else { return LocalTaskSnapshot(document: original) }
+      try Self.validate(updated, singleList: true)
       do {
         try self.writeVerified(updated)
       } catch {
@@ -339,7 +340,7 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
     }
     // Validate the original before compatibility work. Corrupt/newer files
     // are never normalized into a seemingly valid empty document.
-    try Self.validate(document)
+    guard try Self.validate(document) == .legacy else { return document }
     let normalized = Self.normalized(document)
     if normalized != document {
       try backUpOriginal(bytes)
@@ -401,28 +402,40 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
     else { throw LocalTaskStoreError.verificationFailed }
   }
 
-  private static func validate(_ document: LocalTaskDocument, singleList: Bool = false) throws {
+  private enum ListFormat { case current, legacy }
+
+  /// Detect compatibility work during validation, without scanning all tags for each task.
+  @discardableResult
+  private static func validate(_ document: LocalTaskDocument, singleList: Bool = false) throws
+    -> ListFormat
+  {
     guard document.schemaVersion == LocalTaskDocument.currentSchemaVersion else {
       throw LocalTaskStoreError.unsupportedVersion
     }
     let tagIDs = Set(document.tags.map(\.id))
-    let names = document.tags.map { canonicalName($0.name) }
+    let names = Set(document.tags.map { canonicalName($0.name) })
     guard tagIDs.count == document.tags.count,
-      Set(names).count == names.count,
+      names.count == document.tags.count,
       document.tags.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
       ),
-      Set(document.tasks.map(\.id)).count == document.tasks.count,
-      document.tasks.allSatisfy({
-        !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          && $0.tagIDs.isSubset(of: tagIDs)
-          && (!singleList || $0.tagIDs.count <= 1)
-      })
+      Set(document.tasks.map(\.id)).count == document.tasks.count
     else { throw LocalTaskStoreError.corruptDocument }
+    var format: ListFormat = names.contains("todo") ? .legacy : .current
+    for task in document.tasks {
+      guard !task.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        task.tagIDs.isSubset(of: tagIDs)
+      else { throw LocalTaskStoreError.corruptDocument }
+      if task.tagIDs.count > 1 {
+        guard !singleList else { throw LocalTaskStoreError.corruptDocument }
+        format = .legacy
+      }
+    }
     // Repeating tasks deliberately add no validation: a daily task may stay
     // `completed` with or without `lastCompletedDay`, and a recorded day on a
     // task that no longer repeats is tolerated (the reset action and edits keep
     // that combination unreachable, but rejecting it would make previously
     // valid files fail to load).
+    return format
   }
 
   /// Start of the local-calendar day containing `date`. Days are compared with
