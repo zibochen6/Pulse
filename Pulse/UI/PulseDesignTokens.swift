@@ -127,8 +127,11 @@ enum PulseDesignTokens {
   static var hoverAnimation: Animation { .easeOut(duration: 0.12) }
   static var releaseAnimation: Animation { .easeOut(duration: 0.09) }
   static var feedbackAnimation: Animation { .easeOut(duration: contentFadeDuration) }
-  static var composerAnimation: Animation { .spring(duration: 0.20, bounce: 0) }
-  static var completionAnimation: Animation { .easeOut(duration: 0.18) }
-  static var tabSwitchAnimation: Animation { composerAnimation }
-  static var reorderAnimation: Animation { composerAnimation }
+  static var composerAnimation: Animation { .easeOut(duration: 0.12) }
+  static var tabSwitchAnimation: Animation { .easeOut(duration: 0.14) }
+  static var reorderAnimation: Animation { .easeOut(duration: 0.16) }
+
+  static var taskFillAnimation: Animation { .easeOut(duration: 0.060) }
+  static var taskCheckAnimation: Animation { .easeOut(duration: 0.085) }
+  static var taskStrikeAnimation: Animation { .easeOut(duration: 0.115) }
 }

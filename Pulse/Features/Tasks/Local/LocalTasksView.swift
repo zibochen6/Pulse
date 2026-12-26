@@ -769,9 +769,12 @@ struct TaskTagBar: View {
             }
             .background { NativeTagScrollMetricsReader(onChange: updateTagScrollMetrics) }
             .onDrop(of: [.text], delegate: dropCoordinator)
+            // Only the user's drop or move command animates. Inserting a tag,
+            // receiving storage updates and clearing a preview stay immediate.
             .animation(
-              reduceMotion ? nil : PulseDesignTokens.reorderAnimation,
-              value: displayed.map(\.id))
+              reduceMotion || presentation.pendingTagOrder == nil
+                ? nil : PulseDesignTokens.reorderAnimation,
+              value: presentation.pendingTagOrder)
           }
           .onChange(of: presentation.selectedFilter) { selection in
             guard selection != .untagged else { return }
@@ -1318,13 +1321,14 @@ private struct LocalTaskQuickComposer: View {
             onCancel: { presentation.collapseComposer() }
           )
           .disabled(isBusy)
-          .transition(.asymmetric(insertion: .opacity, removal: .identity))
+          .transition(
+            .asymmetric(
+              insertion: reduceMotion
+                ? .identity : .opacity.animation(PulseDesignTokens.composerAnimation),
+              removal: .identity))
         }
       }
     }
-    .animation(
-      reduceMotion ? nil : PulseDesignTokens.composerAnimation,
-      value: presentation.quickDraft.optionsExpanded)
     .accessibilityIdentifier("localTaskInlineComposer")
     .onExitCommand(perform: escapeAction)
   }
@@ -1601,7 +1605,8 @@ struct LocalTaskRow: View {
         .frame(width: 16, height: 16).foregroundStyle(.secondary).accessibilityHidden(true)
         .padding(.top, 2).frame(width: 28, height: 30, alignment: .top).contentShape(Rectangle())
       }
-      .buttonStyle(PulseRowButtonStyle(isHovered: isHovered)).disabled(isPending)
+      .buttonStyle(PulseRowButtonStyle(isHovered: isHovered, isPending: isPending))
+      .disabled(isPending)
       .focused($focusedControl, equals: .complete)
       .help(PulseLocalization.string(task.completed ? "Mark incomplete" : "Mark complete"))
       .accessibilityLabel(
@@ -1615,12 +1620,7 @@ struct LocalTaskRow: View {
       .accessibilityIdentifier("localTaskCheckbox.\(task.id.uuidString)")
       Button(action: onEdit) {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-          Text(task.text).font(.system(size: 14))
-            .foregroundStyle(task.completed ? PulseDesignTokens.muted : PulseDesignTokens.ink)
-            .strikethrough(task.completed, color: PulseDesignTokens.muted)
-            .animation(
-              reduceMotion ? nil : PulseDesignTokens.completionAnimation, value: task.completed
-            )
+          TaskCompletionTitle(text: task.text, completed: task.completed)
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
           if task.repeatsDaily {
             Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold))
@@ -1629,9 +1629,10 @@ struct LocalTaskRow: View {
         }
         .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading).contentShape(Rectangle())
       }
-      .buttonStyle(PulseRowButtonStyle(isHovered: isHovered)).disabled(
-        !isEditingEnabled || isPending
+      .buttonStyle(
+        PulseRowButtonStyle(isHovered: isHovered, isPending: isPending && isEditingEnabled)
       )
+      .disabled(!isEditingEnabled || isPending)
       .focused($focusedControl, equals: .edit)
       .help("Edit task").accessibilityLabel("Edit task: \(task.text)")
       .accessibilityValue(task.repeatsDaily ? PulseLocalization.string("Repeats daily") : "")
@@ -1641,7 +1642,7 @@ struct LocalTaskRow: View {
           Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(.secondary)
             .frame(width: 24, height: 24)
         }
-        .buttonStyle(PulseIconButtonStyle()).disabled(isPending)
+        .buttonStyle(PulseIconButtonStyle(isPending: isPending)).disabled(isPending)
         .focused($focusedControl, equals: .delete)
         .opacity(isHovered || focusedControl != nil ? 1 : 0)
         .animation(reduceMotion ? nil : PulseDesignTokens.hoverAnimation, value: isHovered)

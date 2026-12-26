@@ -36,6 +36,83 @@ private struct PulseContentFeedback<Value: Equatable>: ViewModifier {
   }
 }
 
+/// The fill and the check start together in the same 16-point box.
+struct TaskCheckboxGlyph: View {
+  let completed: Bool
+  @Environment(\.pulseReduceMotion) private var reduceMotion
+
+  private static let checkmark = Path { path in
+    path.move(to: CGPoint(x: 4, y: 8.3))
+    path.addLine(to: CGPoint(x: 7, y: 11.3))
+    path.addLine(to: CGPoint(x: 12, y: 4.8))
+  }
+
+  var body: some View {
+    let square = RoundedRectangle(cornerRadius: 4.5)
+    let fillAnimation =
+      completed ? PulseDesignTokens.taskFillAnimation : PulseDesignTokens.taskCheckAnimation
+    ZStack {
+      square.fill(PulseDesignTokens.success)
+        .opacity(completed ? 1 : 0)
+        .overlay {
+          square.strokeBorder(PulseDesignTokens.muted.opacity(0.65), lineWidth: 1.35)
+            .opacity(completed ? 0 : 1)
+        }
+        .animation(reduceMotion ? nil : fillAnimation, value: completed)
+      Self.checkmark
+        .trim(from: 0, to: completed ? 1 : 0)
+        .stroke(
+          PulseDesignTokens.background,
+          style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+        )
+        .animation(reduceMotion ? nil : PulseDesignTokens.taskCheckAnimation, value: completed)
+    }
+    .frame(width: 16, height: 16)
+    .accessibilityHidden(true)
+  }
+}
+
+struct TaskCompletionTitle: View {
+  let text: String
+  let completed: Bool
+  @Environment(\.pulseReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let animation =
+      completed ? PulseDesignTokens.taskStrikeAnimation : PulseDesignTokens.taskCheckAnimation
+    Drawing(text: text, progress: completed ? 1 : 0)
+      .foregroundStyle(completed ? PulseDesignTokens.muted : PulseDesignTokens.ink)
+      .animation(reduceMotion ? nil : animation, value: completed)
+  }
+
+  /// Only the active row needs an overlay. Native Text keeps its original baselines and
+  /// line breaks, and transparent glyphs reveal just the per-line system strikethrough.
+  struct Drawing: View, Animatable {
+    let text: String
+    nonisolated var progress: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+      get { progress }
+      set { progress = newValue }
+    }
+
+    var body: some View {
+      let title = Text(verbatim: text).font(.system(size: PulseDesignTokens.label))
+      title.strikethrough(progress >= 1, color: PulseDesignTokens.muted)
+        .overlay(alignment: .topLeading) {
+          if progress > 0 && progress < 1 {
+            title.foregroundColor(.clear)
+              .strikethrough(true, color: PulseDesignTokens.muted)
+              .clipShape(Rectangle().scale(x: progress, y: 1, anchor: .leading))
+              .allowsHitTesting(false)
+              .accessibilityHidden(true)
+              .transition(.identity)
+          }
+        }
+    }
+  }
+}
+
 /// A single glyph slot for asynchronous actions. Fast operations keep the idle mark.
 struct PulseBusyGlyph<Idle: View>: View {
   private struct Request: Equatable {
@@ -136,15 +213,18 @@ struct PulseErrorBanner<Actions: View>: View {
 struct PulseIconButtonStyle: ButtonStyle {
   var circular = false
   var isActive = false
+  var isPending = false
 
   func makeBody(configuration: Configuration) -> some View {
-    IconButtonBody(configuration: configuration, circular: circular, isActive: isActive)
+    IconButtonBody(
+      configuration: configuration, circular: circular, isActive: isActive, isPending: isPending)
   }
 
   private struct IconButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let circular: Bool
     let isActive: Bool
+    let isPending: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
     @FocusState private var focused: Bool
@@ -165,7 +245,7 @@ struct PulseIconButtonStyle: ButtonStyle {
             .strokeBorder(
               isActive ? PulseDesignTokens.accent.opacity(0.22) : .clear, lineWidth: 0.7)
         }
-        .opacity(isEnabled ? 1 : 0.45)
+        .opacity(isEnabled || isPending ? 1 : 0.45)
         .pulseFocusAffordance(focused, shape: .roundedRectangle(cornerRadius: radius))
         // Own the keyboard focus so hover/press fills can react to it, and
         // suppress AppKit's square ring in favour of the rounded affordance.
@@ -181,7 +261,7 @@ struct PulseIconButtonStyle: ButtonStyle {
         return isEnabled && hovered
           ? PulseDesignTokens.accent.opacity(0.18) : PulseDesignTokens.selectedFill
       }
-      if isEnabled && hovered {
+      if (isEnabled || isPending) && hovered {
         return circular ? PulseDesignTokens.pressedFill : PulseDesignTokens.hoverFill
       }
       return circular ? PulseDesignTokens.hoverFill : .clear
@@ -303,13 +383,15 @@ private struct PulsePillTabStyle: ButtonStyle {
 /// Keyboard focus uses the window affordance, with a rounded fill for isolated views.
 struct PulseRowButtonStyle: ButtonStyle {
   let isHovered: Bool
+  var isPending = false
 
   func makeBody(configuration: Configuration) -> some View {
-    RowBody(isHovered: isHovered, configuration: configuration)
+    RowBody(isHovered: isHovered, isPending: isPending, configuration: configuration)
   }
 
   private struct RowBody: View {
     let isHovered: Bool
+    let isPending: Bool
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.pulsePopoverFocus) private var popoverFocus
@@ -336,7 +418,7 @@ struct PulseRowButtonStyle: ButtonStyle {
 
     private func fill(_ pressed: Bool) -> Color {
       if isEnabled && pressed { return PulseDesignTokens.pressedFill }
-      if isEnabled && isHovered { return PulseDesignTokens.hoverFill }
+      if (isEnabled || isPending) && isHovered { return PulseDesignTokens.hoverFill }
       if focused && popoverFocus == nil { return PulseDesignTokens.focusFill }
       return .clear
     }

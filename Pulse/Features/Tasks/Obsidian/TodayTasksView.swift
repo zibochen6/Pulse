@@ -6,6 +6,41 @@ struct TodayTaskDraft {
   var focusRequest: UUID? = UUID()
 }
 
+/// The bridge owns all row values and the grouping for the next visit.
+/// Only the order of the IDs seen on this visit survives a refresh.
+struct TodayTaskOrder: Equatable {
+  struct Scope: Equatable {
+    let vault: URL
+    let day: String?
+    let visit: UUID?
+  }
+
+  private var scope: Scope?
+  private var ids: [String] = []
+
+  mutating func update(_ tasks: [TodayBridgeTask], in scope: Scope) -> [TodayBridgeTask] {
+    guard scope == self.scope, !ids.isEmpty else {
+      self.scope = scope
+      ids = tasks.map(\.id)
+      return tasks
+    }
+    if ids.elementsEqual(tasks.lazy.map(\.id)) { return tasks }
+
+    var remaining = Dictionary(
+      tasks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var rows = ids.compactMap { remaining.removeValue(forKey: $0) }
+    if remaining.isEmpty, rows.count == ids.count { return rows }
+
+    // A queued add and its eventual board row have different IDs. Titles
+    // cannot identify the replacement, even if a receipt arrived with it.
+    for task in tasks where remaining.removeValue(forKey: task.id) != nil {
+      rows.append(task)
+    }
+    ids = rows.map(\.id)
+    return rows
+  }
+}
+
 /// Unsaved input belongs to the originating vault across panel closures and
 /// changes in the paired vault.
 @MainActor
@@ -13,6 +48,8 @@ final class TodayTaskPresentation: ObservableObject {
   @Published private(set) var drafts: [URL: TodayTaskDraft] = [:]
   @Published private(set) var actionErrors: [URL: String] = [:]
   @Published private(set) var submittingDrafts = Set<UUID>()
+  @Published private(set) var submittingTaskIDs = Set<String>()
+  @Published private(set) var popoverVisit: UUID?
   @Published private(set) var focusedVault: URL?
   @Published private(set) var pendingFocusVault: URL?
   let composerActivation = TaskEntryActivation()
@@ -21,7 +58,10 @@ final class TodayTaskPresentation: ObservableObject {
     drafts.values.contains { !$0.title.isEmpty }
   }
 
-  var hasPendingSubmission: Bool { !submittingDrafts.isEmpty }
+  var hasPendingSubmission: Bool { !submittingDrafts.isEmpty || !submittingTaskIDs.isEmpty }
+
+  func beginPopoverVisit() { popoverVisit = UUID() }
+  func endPopoverVisit() { popoverVisit = nil }
 
   func isEditing(in vault: URL) -> Bool {
     guard let draft = drafts[vault], draft.focusRequest != nil else { return false }
@@ -82,15 +122,26 @@ final class TodayTaskPresentation: ObservableObject {
   }
 
   func clearError(in vault: URL) {
-    actionErrors.removeValue(forKey: vault)
+    if actionErrors[vault] != nil { actionErrors.removeValue(forKey: vault) }
   }
 
   func perform(
-    in vault: URL, bridge: TodayTaskBridge, action: @escaping @MainActor () async throws -> Void
+    in vault: URL, bridge: TodayTaskBridge, taskID: String? = nil,
+    action: @escaping @MainActor () async throws -> Void
   ) {
+    guard bridge.vaultURL == vault else { return }
+    // Close the gap between the click and the durable queue publishing isPending.
+    if let taskID {
+      guard !submittingTaskIDs.contains(taskID),
+        bridge.tasks.first(where: { $0.id == taskID })?.isPending == false
+      else { return }
+      submittingTaskIDs.insert(taskID)
+    }
+    let day = bridge.currentDay
     clearError(in: vault)
     Task {
-      guard bridge.vaultURL == vault else { return }
+      defer { if let taskID { submittingTaskIDs.remove(taskID) } }
+      guard bridge.vaultURL == vault, taskID == nil || bridge.currentDay == day else { return }
       do { try await action() } catch { actionErrors[vault] = error.localizedDescription }
     }
   }
@@ -259,6 +310,9 @@ private struct TodayTasksView: View {
   var externalTopBarHeight: CGFloat = 0
   let onEditingChanged: (Bool) -> Void
   let onHeight: (CGFloat?) -> Void
+  // Switching tabs or leaving Home unmounts this view. Reopening the same
+  // hosting controller instead changes the visit in the order's scope.
+  @State private var order = TodayTaskOrder()
   @State private var rowHeight: CGFloat?
   @State private var footerHeight: CGFloat?
   @State private var cardHeaderHeight: CGFloat = 0
@@ -285,20 +339,31 @@ private struct TodayTasksView: View {
 
   private var statusTint: Color {
     switch bridge.connection {
+    case .connected where hasError: PulseDesignTokens.destructive
+    case .connected where bridge.pendingCount > 0: PulseDesignTokens.warning
     case .connected: PulseDesignTokens.success
     case .waiting, .off: PulseDesignTokens.warning
     case .sourceUnavailable, .protocolMismatch, .storageUnavailable: PulseDesignTokens.destructive
     }
   }
 
+  private var hasError: Bool { !bridge.failures.isEmpty || presentation.actionErrors[vault] != nil }
+
   private var statusTitle: String {
-    bridge.connection == .connected
+    if bridge.pendingCount > 0 { return bridge.pendingStatus }
+    return bridge.connection == .connected && !hasError
       ? PulseLocalization.string("Synced")
       : bridge.connection.todayTaskMessage
   }
 
   var body: some View {
     let measuresRows = canMeasureCompactHeight
+    // Reconcile before drawing. Updating only in onChange would show a frame
+    // of the bridge's new grouping before the clicked row returned to its slot.
+    var nextOrder = order
+    let tasks = nextOrder.update(
+      bridge.tasks,
+      in: .init(vault: vault, day: bridge.currentDay, visit: presentation.popoverVisit))
     VStack(spacing: 0) {
       if showsStandaloneHeading { heading }
       VStack(spacing: 0) {
@@ -309,6 +374,7 @@ private struct TodayTasksView: View {
             completed: bridge.tasks.count(where: \.completed),
             total: bridge.tasks.count
           )
+          .help(statusTitle)
           .accessibilityIdentifier("todayTasksCompletionSummary")
           .onGeometryChange(for: CGFloat.self) { geometry in
             ceil(geometry.size.height)
@@ -317,13 +383,18 @@ private struct TodayTasksView: View {
           }
         }
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 2) { rows }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat?.self) { geometry in
-              measuresRows ? ceil(geometry.size.height) : nil
-            } action: { height in
-              rowHeight = height
-            }
+          // Keep variable-height notices out of the task height estimate. Mixing
+          // the two can make the compact viewport oscillate on a failed sync.
+          VStack(alignment: .leading, spacing: 2) {
+            syncNotices
+            LazyVStack(alignment: .leading, spacing: 2) { rows(tasks) }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .onGeometryChange(for: CGFloat?.self) { geometry in
+            measuresRows ? ceil(geometry.size.height) : nil
+          } action: { height in
+            rowHeight = height
+          }
         }
         .accessibilityIdentifier("obsidianTodayTaskList")
         .frame(maxHeight: measuresRows ? rowHeight : nil)
@@ -342,9 +413,11 @@ private struct TodayTasksView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .onAppear {
+      if order != nextOrder { order = nextOrder }
       onEditingChanged(isEditing)
       onHeight(compactHeight)
     }
+    .onChange(of: nextOrder) { order = $0 }
     .onChange(of: compactHeight, perform: onHeight)
     .onChange(of: isEditing) { onEditingChanged($0) }
     .onChange(of: canQueue) { if !$0 { presentation.clearComposerFocus(in: vault) } }
@@ -363,10 +436,17 @@ private struct TodayTasksView: View {
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("todayTasksHeading")
       Spacer(minLength: 4)
+      if bridge.pendingCount > 0 {
+        Text(bridge.pendingStatus)
+          .font(.system(size: PulseDesignTokens.caption))
+          .foregroundStyle(statusTint)
+          .lineLimit(1)
+          .help(bridge.pendingStatus)
+      }
       HStack(spacing: 4) {
         Text("Completed")
         let progress = "\(completed)/\(bridge.tasks.count)"
-        Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
+        Text(verbatim: progress).monospacedDigit()
       }
       .font(.system(size: PulseDesignTokens.caption, weight: .medium))
       .foregroundStyle(PulseDesignTokens.muted)
@@ -377,26 +457,39 @@ private struct TodayTasksView: View {
     .padding(.vertical, Self.headingInset)
   }
 
-  @ViewBuilder private var rows: some View {
-    let tasks = bridge.tasks
-    syncStatus
+  @ViewBuilder private var syncNotices: some View {
+    if bridge.connection != .connected {
+      Text(bridge.connection.todayTaskMessage)
+        .font(.system(size: PulseDesignTokens.caption))
+        .foregroundStyle(PulseDesignTokens.muted)
+        .padding(.vertical, 5)
+        .transition(.identity)
+        .accessibilityIdentifier("todayTasksSyncStatus")
+    }
     if let message = presentation.actionErrors[vault] {
       PulseErrorBanner(message: message, accessibilityIdentifier: "todayTasksActionError") {
         Button("Dismiss") { presentation.clearError(in: vault) }
       }
     }
-    ForEach(bridge.failures) { failure in
-      PulseErrorBanner(
-        message: PulseLocalization.format(
-          "%@ — %@", failure.title, failure.todayTaskMessage)
-      ) {
-        if failure.canRetry {
-          Button("Retry") { perform { try await bridge.retry(failure.id) } }
+    if !bridge.failures.isEmpty {
+      LazyVStack(alignment: .leading, spacing: 2) {
+        ForEach(bridge.failures) { failure in
+          PulseErrorBanner(
+            message: PulseLocalization.format(
+              "%@ — %@", failure.title, failure.todayTaskMessage)
+          ) {
+            if failure.canRetry {
+              Button("Retry") { perform { try await bridge.retry(failure.id) } }
+            }
+            Button("Dismiss") { perform { try await bridge.dismissFailure(failure.id) } }
+          }
+          .accessibilityIdentifier("todayTaskFailure.\(failure.id)")
         }
-        Button("Dismiss") { perform { try await bridge.dismissFailure(failure.id) } }
       }
-      .accessibilityIdentifier("todayTaskFailure.\(failure.id)")
     }
+  }
+
+  @ViewBuilder private func rows(_ tasks: [TodayBridgeTask]) -> some View {
     if tasks.isEmpty && bridge.connection == .connected {
       Text("No tasks yet")
         .font(.system(size: PulseDesignTokens.footnote))
@@ -405,30 +498,15 @@ private struct TodayTasksView: View {
     ForEach(tasks) { task in
       TodayTaskRow(
         task: task, canQueue: canQueue,
+        isSubmitting: presentation.submittingTaskIDs.contains(task.id),
         onToggle: {
-          perform { try await bridge.setCompleted(!task.completed, taskID: task.id) }
+          perform(taskID: task.id) {
+            try await bridge.setCompleted(!task.completed, taskID: task.id)
+          }
         },
-        onDelete: { perform { try await bridge.delete(taskID: task.id) } })
-    }
-  }
-
-  @ViewBuilder private var syncStatus: some View {
-    if bridge.connection != .connected || bridge.pendingCount > 0 {
-      VStack(alignment: .leading, spacing: 3) {
-        if bridge.connection != .connected {
-          Text(bridge.connection.todayTaskMessage)
-            .pulseContentFeedback(bridge.connection)
-        }
-        if bridge.pendingCount > 0 {
-          Text(bridge.pendingStatus)
-            .pulseContentFeedback(bridge.pendingStatus)
-        }
-      }
-      .font(.system(size: PulseDesignTokens.caption))
-      .foregroundStyle(PulseDesignTokens.muted)
-      .padding(.vertical, 5)
-      .transition(.identity)
-      .accessibilityIdentifier("todayTasksSyncStatus")
+        onDelete: {
+          perform(taskID: task.id) { try await bridge.delete(taskID: task.id) }
+        })
     }
   }
 
@@ -517,21 +595,24 @@ private struct TodayTasksView: View {
     presentation.submitDraft(in: vault, bridge: bridge)
   }
 
-  private func perform(_ action: @escaping @MainActor () async throws -> Void) {
-    presentation.perform(in: vault, bridge: bridge, action: action)
+  private func perform(
+    taskID: String? = nil, _ action: @escaping @MainActor () async throws -> Void
+  ) {
+    presentation.perform(in: vault, bridge: bridge, taskID: taskID, action: action)
   }
 }
 
 private struct TodayTaskRow: View {
   let task: TodayBridgeTask
   let canQueue: Bool
+  let isSubmitting: Bool
   let onToggle: () -> Void
   let onDelete: () -> Void
   @Environment(\.pulseReduceMotion) private var reduceMotion
   @State private var hovered = false
   @FocusState private var deleteFocused: Bool
 
-  private var isEditable: Bool { canQueue && !task.isPending }
+  private var isEditable: Bool { canQueue && !isSubmitting && !task.isPending }
   private var canDelete: Bool { task.source != .habit }
   private var deleteTitle: String { task.source == .quick ? "Delete task" : "Remove from Today" }
 
@@ -540,7 +621,8 @@ private struct TodayTaskRow: View {
       Button(action: onToggle) {
         TaskCheckboxGlyph(completed: task.completed)
       }
-      .buttonStyle(PulseIconButtonStyle()).disabled(!isEditable)
+      .buttonStyle(PulseIconButtonStyle(isPending: isSubmitting || task.isPending))
+      .disabled(!isEditable)
       .help(PulseLocalization.string(task.completed ? "Mark incomplete" : "Mark complete"))
       .accessibilityLabel(
         PulseLocalization.format(
@@ -551,20 +633,16 @@ private struct TodayTaskRow: View {
           task.isPending ? "Waiting to sync" : (task.completed ? "Completed" : "Not completed"))
       )
       .accessibilityIdentifier("todayTaskCheckbox.\(task.id)")
-      Text(task.title).font(.system(size: 14))
-        .foregroundStyle(task.completed ? PulseDesignTokens.muted : PulseDesignTokens.ink)
-        .strikethrough(task.completed, color: PulseDesignTokens.muted)
+      TaskCompletionTitle(text: task.title, completed: task.completed)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-        .animation(
-          reduceMotion ? nil : PulseDesignTokens.completionAnimation, value: task.completed)
       ZStack {
         if canDelete {
           Button(action: onDelete) {
             Image(systemName: task.source == .quick ? "trash" : "calendar.badge.minus")
               .font(.system(size: 12)).foregroundStyle(.secondary)
           }
-          .buttonStyle(PulseIconButtonStyle()).disabled(!isEditable)
+          .buttonStyle(PulseIconButtonStyle(isPending: isSubmitting)).disabled(!isEditable)
           .focused($deleteFocused)
           .opacity(!task.isPending && (hovered || deleteFocused) ? 1 : 0)
           .animation(reduceMotion ? nil : PulseDesignTokens.hoverAnimation, value: hovered)
@@ -634,12 +712,11 @@ struct TaskCardHeader: View {
           .font(.system(size: 11.5, weight: .medium))
           .foregroundStyle(PulseDesignTokens.muted)
           .lineLimit(1)
-          .pulseContentFeedback(leadingLabel)
         Spacer(minLength: 8)
         HStack(spacing: 4) {
           Text("Completed")
           let progress = "\(completed)/\(total)"
-          Text(verbatim: progress).monospacedDigit().pulseContentFeedback(progress)
+          Text(verbatim: progress).monospacedDigit()
         }
         .font(.system(size: 11.5, weight: allDone ? .semibold : .medium))
         .foregroundStyle(allDone ? PulseDesignTokens.success : PulseDesignTokens.muted)
@@ -729,29 +806,6 @@ private struct TaskCardAddButtonStyle: ButtonStyle {
       if isEnabled && isHovered { return PulseDesignTokens.hoverFill }
       return PulseDesignTokens.ink.opacity(0.035)
     }
-  }
-}
-
-struct TaskCheckboxGlyph: View {
-  let completed: Bool
-  @Environment(\.pulseReduceMotion) private var reduceMotion
-
-  var body: some View {
-    let square = RoundedRectangle(cornerRadius: 4.5)
-    ZStack {
-      square.strokeBorder(PulseDesignTokens.muted.opacity(0.65), lineWidth: 1.35)
-        .opacity(completed ? 0 : 1)
-      square.fill(PulseDesignTokens.success)
-        .overlay {
-          Image(systemName: "checkmark")
-            .font(.system(size: 9.5, weight: .bold))
-            .foregroundStyle(PulseDesignTokens.background)
-        }
-        .opacity(completed ? 1 : 0)
-    }
-    .frame(width: 16, height: 16)
-    .animation(reduceMotion ? nil : PulseDesignTokens.completionAnimation, value: completed)
-    .accessibilityHidden(true)
   }
 }
 

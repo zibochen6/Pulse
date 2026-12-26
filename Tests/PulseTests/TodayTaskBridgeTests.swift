@@ -1,6 +1,8 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
+import os
 
 @testable import Pulse
 
@@ -49,6 +51,9 @@ final class TodayTaskBridgeTests: XCTestCase {
     let offline = try await reopened.refresh(vault)
     XCTAssertEqual(offline.connection, .waiting)
     XCTAssertEqual(offline.tasks.count, 2)
+    var order = TodayTaskOrder()
+    let visit = TodayTaskOrder.Scope(vault: vault.url, day: offline.day, visit: UUID())
+    XCTAssertEqual(order.update(offline.tasks, in: visit), offline.tasks)
     let finish = TodayBridgeOperation.targeting(
       offline.tasks[0], day: fixture.day, kind: .complete, completed: true)
     let remove = TodayBridgeOperation.targeting(offline.tasks[1], day: fixture.day, kind: .delete)
@@ -62,6 +67,9 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertEqual(queued.tasks.map(\.id), [first.id, second.id, fixture.quick.id])
     XCTAssertEqual(queued.tasks.map(\.isPending), [true, true, true])
     XCTAssertTrue(try XCTUnwrap(queued.tasks.last).completed)
+    let shown = order.update(queued.tasks, in: visit)
+    XCTAssertEqual(shown.map(\.id), [fixture.quick.id, first.id, second.id])
+    XCTAssertTrue(try XCTUnwrap(shown.first).completed)
 
     let receipts = [finish, remove, first, second].map {
       TodayBridgeReceipt(id: $0.id, code: .applied)
@@ -71,6 +79,7 @@ final class TodayTaskBridgeTests: XCTestCase {
     let unavailable = try await storage.refresh(vault)
     XCTAssertEqual(unavailable.connection, .sourceUnavailable)
     XCTAssertEqual(unavailable.operations.count, 4)
+    XCTAssertEqual(order.update(unavailable.tasks, in: visit), shown)
 
     let done = TodayBridgeRecordedTask(
       id: fixture.quick.id, title: fixture.quick.title, completed: true, source: .quick)
@@ -84,6 +93,67 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertTrue(synced.operations.isEmpty)
     XCTAssertEqual(synced.tasks.map(\.id), newRows.map(\.id) + [done.id])
     XCTAssertEqual(synced.tasks.filter(\.isPending).count, 0)
+    XCTAssertEqual(order.update(synced.tasks, in: visit), [done.row] + newRows.map(\.row))
+  }
+
+  func testVisitKeepsLatestValuesAndForgetsRemovedIDsAcrossRefreshes() throws {
+    let fixture = try fixture()
+    let scope = TodayTaskOrder.Scope(vault: fixture.root, day: fixture.day, visit: UUID())
+    var order = TodayTaskOrder()
+    let a = fixture.quick.row
+    let b = fixture.project.row
+    let renamed = TodayBridgeTask(id: a.id, title: b.title, completed: true, source: .quick)
+    XCTAssertEqual(order.update([a, b], in: scope), [a, b])
+    XCTAssertEqual(order.update([b, renamed], in: scope), [renamed, b])
+    XCTAssertEqual(order.update([b], in: scope), [b])
+    XCTAssertEqual(order.update([a, b], in: scope), [b, a])
+    let other = TodayTaskOrder.Scope(vault: fixture.directory, day: scope.day, visit: scope.visit)
+    XCTAssertEqual(order.update([a, b], in: other), [a, b])
+    let waiting = TodayTaskOrder.Scope(vault: other.vault, day: nil, visit: other.visit)
+    let queued = TodayBridgeTask(
+      id: "new", title: a.title, completed: false, source: .quick, isPending: true)
+    XCTAssertEqual(order.update([queued], in: waiting), [queued])
+    XCTAssertEqual(order.update([], in: waiting), [])
+    XCTAssertEqual(order.update([b, a], in: scope), [b, a])
+  }
+
+  func testNewDayPublishesEvenWhenTheBoardAndConnectionAreUnchanged() async throws {
+    let fixture = try fixture()
+    let name = "PulseTodayDate.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let clock = OSAllocatedUnfairLock(initialState: fixture.now)
+    let bridge = TodayTaskBridge(
+      defaults: defaults, bridgeRoot: fixture.root, now: { clock.withLock { $0 } })
+    try await bridge.connect(to: fixture.makeVault("Today"))
+    bridge.stop()
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let rows = [fixture.project, fixture.quick]
+    try fixture.publish(vault, tasks: rows)
+    await bridge.refresh()
+    let presentation = TodayTaskPresentation()
+    presentation.beginPopoverVisit()
+    func scope() -> TodayTaskOrder.Scope {
+      .init(vault: vault.url, day: bridge.currentDay, visit: presentation.popoverVisit)
+    }
+    var order = TodayTaskOrder()
+    let before = bridge.tasks
+    let previous = Array(before.reversed())
+    XCTAssertEqual(order.update(previous, in: scope()), previous)
+    XCTAssertEqual(order.update(before, in: scope()), previous)
+
+    var days: [String?] = []
+    let observer = bridge.$currentDay.sink { days.append($0) }
+    defer { observer.cancel() }
+    let tomorrow = fixture.now.addingTimeInterval(86_400)
+    clock.withLock { $0 = tomorrow }
+    try fixture.publish(vault, tasks: rows, at: tomorrow)
+    await bridge.refresh()
+    await bridge.refresh()
+    XCTAssertEqual(bridge.tasks, before)
+    XCTAssertEqual(bridge.connection, .connected)
+    XCTAssertEqual(days, [fixture.day, TodayBridgeStorage.dayKey(for: tomorrow)])
+    XCTAssertEqual(order.update(bridge.tasks, in: scope()), before)
   }
 
   func testFailuresPersistAndRetryUsesTheCurrentCheckboxWithANewOperationID() async throws {
@@ -261,6 +331,165 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertEqual(try fixture.client(vault).operations.map(\.title), ["Quick", "Other"])
   }
 
+  func testSameCheckboxPositionSurvivesReceiptsUntilPopoverTabOrPageReentry() async throws {
+    let fixture = try fixture()
+    let name = "PulseTodayClicks.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let bridge = TodayTaskBridge(defaults: defaults, bridgeRoot: fixture.root, now: { fixture.now })
+    try await bridge.connect(to: fixture.makeVault("Today"))
+    bridge.stop()
+    let vault = TodayBridgeVault(canonicalURL: try XCTUnwrap(bridge.vaultURL))
+    let a = fixture.quick
+    let b = fixture.project
+    let c = TodayBridgeRecordedTask(id: "habit", title: "Read", completed: false, source: .habit)
+    func done(_ row: TodayBridgeRecordedTask) -> TodayBridgeRecordedTask {
+      .init(id: row.id, title: row.title, completed: true, source: row.source)
+    }
+    try fixture.publish(vault, tasks: [a, b, c])
+    await bridge.refresh()
+    let presentation = TodayTaskPresentation()
+    presentation.beginPopoverVisit()
+    let localTasks = LocalTaskController(
+      store: LocalTaskStore(fileURL: fixture.directory.appendingPathComponent("tasks.json")))
+    await localTasks.refresh()
+    let work = UUID()
+    _ = await localTasks.createTag(id: work, name: "Work")
+    let local = LocalTaskPresentation()
+    var heights: [CGFloat?] = []
+    func page(_ home: Bool) -> some View {
+      PopoverContentTransition(page: home) {
+        if home {
+          HomeTaskLists(
+            bridge: bridge, presentation: presentation, localTasks: localTasks,
+            localPresentation: local, onEditingChanged: { _ in }, onManageTags: {},
+            onHeight: { heights.append($0) })
+        } else {
+          Text("Another page")
+        }
+      }
+      .environment(\.pulseReduceMotionOverride, true)
+    }
+    let host = NSHostingView(rootView: page(true))
+    let window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: HomeView.popoverSize), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.contentView = host
+    window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
+    window.orderFront(nil)
+    defer { window.close() }
+
+    func settle() async throws {
+      for _ in 0..<100 {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(15))
+        if !presentation.hasPendingSubmission && !bridge.hasPendingWrite {
+          host.layoutSubtreeIfNeeded()
+          return
+        }
+      }
+      XCTFail("Timed out waiting for a local queue write")
+    }
+    func taskScroll(in view: NSView) -> NSScrollView? {
+      if let scroll = view as? NSScrollView, scroll.bounds.height > 60 { return scroll }
+      return view.subviews.lazy.compactMap { taskScroll(in: $0) }.first
+    }
+    try await settle()
+    let scroll = try XCTUnwrap(taskScroll(in: host))
+    let frame = scroll.convert(scroll.bounds, to: nil)
+    let height = try XCTUnwrap(heights.last ?? nil)
+    heights.removeAll()
+
+    // Always aim at the original checkbox positions, never at a new ID or frame.
+    func click(row: Int = 0) throws {
+      let point = NSPoint(x: frame.minX + 16, y: frame.maxY - 15 - CGFloat(row) * 32)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = try XCTUnwrap(
+          NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
+            pressure: type == .leftMouseDown ? 1 : 0))
+        window.sendEvent(event)
+      }
+    }
+    func expectWrite(
+      _ target: TodayBridgeRecordedTask, completed: Bool, board: [TodayBridgeRecordedTask],
+      code: TodayBridgeReceiptCode = .applied
+    ) async throws {
+      try click()
+      try await settle()
+      let commands = try fixture.client(vault).operations
+      XCTAssertEqual(commands.count, 1)
+      let command = try XCTUnwrap(commands.first)
+      XCTAssertEqual(command.taskID, target.id)
+      XCTAssertEqual(command.completed, completed)
+      XCTAssertNil(presentation.actionErrors[vault.url])
+      try fixture.publish(vault, tasks: board, receipts: [.init(id: command.id, code: code)])
+      await bridge.refresh()
+      await bridge.refresh()
+      try await settle()
+      XCTAssertEqual(bridge.pendingCount, 0)
+    }
+
+    try click()
+    try click()
+    try await settle()
+    XCTAssertEqual(bridge.tasks.map(\.id), [b.id, c.id, a.id])
+    XCTAssertTrue(try XCTUnwrap(bridge.tasks.last).isPending)
+    XCTAssertEqual(scroll.convert(scroll.bounds, to: nil).maxY, frame.maxY, accuracy: 0.5)
+    // Clicking the disabled row while the receipt is outstanding must not hit B.
+    try await expectWrite(a, completed: true, board: [done(a), b, c])
+    XCTAssertEqual(scroll.convert(scroll.bounds, to: nil).maxY, frame.maxY, accuracy: 0.5)
+    XCTAssertTrue(heights.allSatisfy { abs(($0 ?? 0) - height) <= 0.5 })
+    local.selectedFilter = .untagged
+    try await settle()
+    heights.removeAll()
+    try await expectWrite(a, completed: false, board: [done(a), b, c], code: .conflict)
+    let failure = try XCTUnwrap(bridge.failures.first)
+    XCTAssertTrue(failure.canRetry)
+    XCTAssertEqual(bridge.tasks.last, done(a).row)
+    let failureHeight = try XCTUnwrap(heights.last ?? nil)
+    XCTAssertGreaterThan(failureHeight, height)
+    XCTAssertTrue(
+      heights.allSatisfy { abs(($0 ?? 0) - failureHeight) <= 0.5 },
+      "One conflict banner should resize the compact list once")
+    try await bridge.dismissFailure(failure.id)
+    try await settle()
+    XCTAssertEqual(try XCTUnwrap(heights.last ?? nil), height, accuracy: 0.5)
+
+    presentation.endPopoverVisit()
+    presentation.beginPopoverVisit()
+    try await settle()
+    try await expectWrite(b, completed: true, board: [done(a), done(b), c])
+    local.selectedFilter = .tag(work)
+    try await settle()
+    local.selectedFilter = .untagged
+    try await settle()
+    try await expectWrite(c, completed: true, board: [done(a), done(b), done(c)])
+    host.rootView = page(false)
+    try await settle()
+    host.rootView = page(true)
+    try await settle()
+    try await expectWrite(a, completed: false, board: [a, done(b), done(c)])
+    // Guard the clicked ID only. Adjacent rows can still be submitted together.
+    try click()
+    try click(row: 1)
+    try await settle()
+    let pending = try fixture.client(vault).operations
+    XCTAssertEqual(Set(pending.compactMap(\.taskID)), [a.id, b.id])
+    XCTAssertEqual(pending.count, 2)
+    XCTAssertNil(presentation.actionErrors[vault.url])
+    local.selectedFilter = .tag(work)
+    try await settle()
+    presentation.endPopoverVisit()
+    presentation.beginPopoverVisit()
+    try await settle()
+    XCTAssertEqual(local.selectedFilter, .tag(work))
+  }
+
   func testTodayTaskPaperMeasuresShortListsAndKeepsLongListComposerReachable() async throws {
     let fixture = try fixture()
     let name = "PulseTodayRendering.\(UUID())"
@@ -398,6 +627,10 @@ final class TodayTaskBridgeTests: XCTestCase {
     XCTAssertTrue(host.bounds.intersects(field.convert(field.bounds, to: host)))
     editor.setMarkedText("lin", selectedRange: NSRange(location: 3, length: 0),
       replacementRange: NSRange(location: 1, length: 0))
+    XCTAssertTrue(editor.hasMarkedText())
+    presentation.beginPopoverVisit()
+    host.layoutSubtreeIfNeeded()
+    XCTAssertTrue(field.currentEditor() === editor)
     XCTAssertTrue(editor.hasMarkedText())
 
     // Crossing the compact measurement threshold must keep the real field
@@ -759,11 +992,13 @@ private struct BridgeFixture {
 
   func publish(
     _ vault: TodayBridgeVault, tasks: [TodayBridgeRecordedTask], version: Int = 1,
-    issue: TodayBridgeBoardDocument.Issue? = nil, receipts: [TodayBridgeReceipt] = []
+    issue: TodayBridgeBoardDocument.Issue? = nil, receipts: [TodayBridgeReceipt] = [],
+    at date: Date? = nil
   ) throws {
+    let time = date ?? now
     let snapshot = TodayBridgeBoardDocument(
-      version: version, vaultID: vault.id, heartbeat: Int64(now.timeIntervalSince1970 * 1000),
-      day: day, tasks: tasks, issue: issue, receipts: receipts)
+      version: version, vaultID: vault.id, heartbeat: Int64(time.timeIntervalSince1970 * 1000),
+      day: TodayBridgeStorage.dayKey(for: time), tasks: tasks, issue: issue, receipts: receipts)
     let data = try JSONEncoder().encode(snapshot)
     try data.write(to: channel(vault).appendingPathComponent("board.json"), options: .atomic)
   }

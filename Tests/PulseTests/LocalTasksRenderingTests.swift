@@ -740,15 +740,17 @@ final class LocalTasksRenderingTests: XCTestCase {
       "Explicit expansion must immediately focus the mounted field")
     XCTAssertTrue(window.firstResponder === editor)
     XCTAssertFalse(field.isHidden)
-    let firstKey = try XCTUnwrap(NSEvent.keyEvent(
-      with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-      windowNumber: window.windowNumber, context: nil, characters: "a",
-      charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+    let firstKey = try XCTUnwrap(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: "a",
+        charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
     window.sendEvent(firstKey)
     XCTAssertEqual(editor.string, "a")
     XCTAssertEqual(presentation.quickDraft.text, "a")
 
-    editor.setMarkedText("zh", selectedRange: NSRange(location: 2, length: 0),
+    editor.setMarkedText(
+      "zh", selectedRange: NSRange(location: 2, length: 0),
       replacementRange: NSRange(location: 1, length: 0))
     XCTAssertTrue(editor.hasMarkedText())
     presentation.quickDraft.repeatsDaily = true
@@ -797,7 +799,8 @@ final class LocalTasksRenderingTests: XCTestCase {
     host.layoutSubtreeIfNeeded()
 
     func renameField(in view: NSView) -> NSTextField? {
-      if let field = view as? NSTextField, field.accessibilityIdentifier() == "newLocalTagNameField" {
+      if let field = view as? NSTextField, field.accessibilityIdentifier() == "newLocalTagNameField"
+      {
         return field
       }
       return view.subviews.lazy.compactMap { renameField(in: $0) }.first
@@ -806,7 +809,8 @@ final class LocalTasksRenderingTests: XCTestCase {
     XCTAssertTrue(window.makeFirstResponder(field))
     let firstEditor = try XCTUnwrap(field.currentEditor() as? NSTextView)
     firstEditor.insertText(
-      "Unfinished rename", replacementRange: NSRange(location: 0, length: firstEditor.string.utf16.count))
+      "Unfinished rename",
+      replacementRange: NSRange(location: 0, length: firstEditor.string.utf16.count))
     XCTAssertEqual(presentation.tagIntent?.name, "Unfinished rename")
 
     let next = LocalTagIntent(action: .rename(UUID()), name: "Second list")
@@ -1365,6 +1369,73 @@ final class LocalTasksRenderingTests: XCTestCase {
     XCTAssertEqual(idle.height, saving.height, accuracy: 0.5, "Row height is unchanged")
     XCTAssertEqual(idle.width, confirmed.width, accuracy: 0.5, "Completion keeps row width")
     XCTAssertEqual(idle.height, confirmed.height, accuracy: 0.5, "Completion keeps row height")
+  }
+
+  /// Compare alpha coverage to the system's own glyphs at each scale. This catches
+  /// duplicated antialiased edges and a strike that overdraws a short final line.
+  func testTaskStrikeRevealsOnlyNativeStrikePixels() throws {
+    let text = "👩‍💻 校对 Video é and the script for today's update\n短行"
+    let reference = Text(verbatim: text).font(.system(size: 14))
+    for scale: CGFloat in [1, 2] {
+      func render(_ view: some View) throws -> NSBitmapImageRep {
+        let renderer = ImageRenderer(
+          content: view.foregroundStyle(PulseDesignTokens.muted)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true))
+        renderer.proposedSize = ProposedViewSize(width: 164, height: nil)
+        renderer.scale = scale
+        return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+      }
+      let plain = try render(reference)
+      let struck = try render(reference.strikethrough(true, color: PulseDesignTokens.muted))
+      XCTAssertGreaterThan(plain.pixelsHigh, Int(34 * scale))
+      XCTAssertEqual(plain.size, struck.size)
+      for progress: CGFloat in [0.3, 0.75] {
+        let frame = try render(TaskCompletionTitle.Drawing(text: text, progress: progress))
+        XCTAssertEqual(frame.size, plain.size)
+        let edge = CGFloat(frame.pixelsWide) * progress
+        var drawn = 0
+        var remaining = 0
+        var mismatches = 0
+        for x in 0..<frame.pixelsWide where abs(CGFloat(x) - edge) > scale {
+          for y in 0..<frame.pixelsHigh {
+            let before = try XCTUnwrap(plain.colorAt(x: x, y: y)).alphaComponent
+            let after = try XCTUnwrap(struck.colorAt(x: x, y: y)).alphaComponent
+            let actual = try XCTUnwrap(frame.colorAt(x: x, y: y)).alphaComponent
+            let revealed = CGFloat(x) < edge
+            if abs(actual - (revealed ? after : before)) > 0.01 { mismatches += 1 }
+            if after - before > 0.5 {
+              if revealed { drawn += 1 } else { remaining += 1 }
+            }
+          }
+        }
+        XCTAssertGreaterThan(drawn, 0)
+        XCTAssertGreaterThan(remaining, 0)
+        XCTAssertEqual(mismatches, 0, "Strike at \(progress), rendered at \(scale)×")
+      }
+    }
+  }
+
+  func testPendingButtonsKeepTheirAppearanceWhileOtherDisabledControlsDim() throws {
+    func pixels(disabled: Bool, pending: Bool) throws -> Data {
+      let host = NSHostingView(
+        rootView: HStack {
+          Button(action: {}) { TaskCheckboxGlyph(completed: true) }
+            .buttonStyle(PulseIconButtonStyle(isPending: pending))
+          Button(action: {}) { TaskCompletionTitle(text: "确认", completed: true) }
+            .buttonStyle(PulseRowButtonStyle(isHovered: true, isPending: pending))
+        }
+        .disabled(disabled)
+        .frame(width: 120, height: 44))
+      host.frame = NSRect(x: 0, y: 0, width: 120, height: 44)
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+    let enabled = try pixels(disabled: false, pending: false)
+    XCTAssertEqual(try pixels(disabled: true, pending: true), enabled)
+    XCTAssertNotEqual(try pixels(disabled: true, pending: false), enabled)
   }
 
   /// The tag bar's selected fill has to be visible in an off-window render:

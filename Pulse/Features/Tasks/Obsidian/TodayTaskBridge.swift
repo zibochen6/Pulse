@@ -7,6 +7,7 @@ final class TodayTaskBridge: ObservableObject {
   private static let vaultPreference = "todayBridgeVaultPath"
 
   @Published private(set) var vaultURL: URL?
+  @Published private(set) var currentDay: String?
   @Published private(set) var tasks: [TodayBridgeTask] = []
   @Published private(set) var connection: TodayBridgeConnection = .off
   @Published private(set) var pendingCount = 0
@@ -14,14 +15,12 @@ final class TodayTaskBridge: ObservableObject {
   @Published private(set) var hasPendingWrite = false
 
   var isEnabled: Bool { vaultURL != nil }
-  var currentDay: String? { day }
   var onTaskCompletionChanged: ((TodayBridgeTask, String, Bool, Date) -> Void)?
   var onConnectedSnapshot: ((String, [TodayBridgeTask]) -> Void)?
 
   private let defaults: UserDefaults
   private let storage: TodayBridgeStorage
   private var vault: TodayBridgeVault?
-  private var day: String?
   private var lastObserved: ContinuousClock.Instant?
   private var running = false
   private var watcher: ChannelWatcher?
@@ -191,7 +190,7 @@ final class TodayTaskBridge: ObservableObject {
   }
 
   private func target(_ taskID: String) throws -> (TodayBridgeTask, String) {
-    guard let day, let task = tasks.first(where: { $0.id == taskID }) else {
+    guard let day = currentDay, let task = tasks.first(where: { $0.id == taskID }) else {
       throw TodayBridgeError.taskChanged
     }
     guard !task.isPending else { throw TodayBridgeError.stillPending }
@@ -220,7 +219,8 @@ final class TodayTaskBridge: ObservableObject {
     else { return }
     lastObserved = state.observedAt
     scheduleDeadline(state.expiresIn)
-    day = state.day
+    // A new day's habits can be identical to yesterday's rows.
+    if currentDay != state.day { currentDay = state.day }
     if state.connection != connection { connection = state.connection }
     if state.tasks != tasks { tasks = state.tasks }
     if state.operations.count != pendingCount { pendingCount = state.operations.count }
@@ -237,7 +237,7 @@ final class TodayTaskBridge: ObservableObject {
     self.vault = vault
     vaultURL = vault?.url
     connection = vault == nil ? .off : .waiting
-    day = nil
+    currentDay = nil
     tasks = []
     pendingCount = 0
     failures = []

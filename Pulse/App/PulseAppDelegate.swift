@@ -639,6 +639,8 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       return
     }
     guard !popover.isShown, let button = statusItem.button, button.window != nil else { return }
+    // The retained hosting controller can reopen on Home without a page change.
+    todayPresentation.beginPopoverVisit()
     if popover.contentViewController == nil { configurePopover() }
     let viaKeyboard = source == .keyboard
     popoverFocus.setKeyboardNavigation(viaKeyboard)
@@ -659,6 +661,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     isPopoverPresenting = true
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     guard popover.isShown else {
+      todayPresentation.endPopoverVisit()
       isPopoverPresenting = false
       hoverController.reset()
       return
@@ -761,6 +764,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }
 
   func popoverDidClose(_ notification: Notification) {
+    todayPresentation.endPopoverVisit()
     isPopoverPresenting = false
     stopTrackingPopoverInput()
     menuLeases.removeAll()
