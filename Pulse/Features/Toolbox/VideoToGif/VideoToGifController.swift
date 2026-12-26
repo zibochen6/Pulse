@@ -155,9 +155,11 @@ final class VideoToGifController: ObservableObject {
 
   @discardableResult
   func copyOutput() -> Bool {
-    guard case .completed(let result) = phase else { return false }
-    guard writeToPasteboard(result.outputURL) else { return false }
-    copied = true
+    guard case .completed(let result) = phase, writeToPasteboard(result.outputURL) else {
+      clearCopyFeedback()
+      return false
+    }
+    if !copied { copied = true }
     copyResetTask?.cancel()
     copyResetTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(2))

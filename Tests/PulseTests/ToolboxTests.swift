@@ -235,12 +235,13 @@ final class ToolboxTests: XCTestCase {
 
     let mock = MockVideoToGifConverter()
     var copiedURL: URL?
+    var canCopy = true
     let controller = VideoToGifController(
       defaults: defaults,
       converter: mock,
       writeToPasteboard: { url in
         copiedURL = url
-        return true
+        return canCopy
       })
 
     var activityEvents: [Bool] = []
@@ -268,6 +269,15 @@ final class ToolboxTests: XCTestCase {
     XCTAssertEqual(copiedURL, firstOutput)
     XCTAssertTrue(controller.copied)
 
+    // A failed attempt during the previous confirmation must clear it, without losing the GIF.
+    canCopy = false
+    XCTAssertFalse(controller.copyOutput())
+    XCTAssertFalse(controller.copied)
+    canCopy = true
+    XCTAssertTrue(controller.copyOutput())
+    XCTAssertTrue(controller.copyOutput())
+    XCTAssertTrue(controller.copied)
+
     // Switching preset re-converts immediately and reuses the same output URL
     controller.selectPreset(.compact)
     try await waitUntil {
@@ -288,6 +298,24 @@ final class ToolboxTests: XCTestCase {
       return XCTFail("Expected previous completed result after cancel")
     }
     XCTAssertEqual(restored.outputURL, firstOutput)
+  }
+
+  func testGifCopyConfirmationPreservesButtonSizeInBothLanguages() {
+    for language in ["en", "zh-Hans"] {
+      for reduced in [false, true] {
+        func buttonSize(copied: Bool) -> NSSize {
+          let button = GifCopyButton(copied: copied) {}
+            .environment(\.locale, Locale(identifier: language))
+            .environment(\.pulseReduceMotionOverride, reduced)
+          return NSHostingView(rootView: button).fittingSize
+        }
+        let idle = buttonSize(copied: false)
+        let success = buttonSize(copied: true)
+        XCTAssertGreaterThan(idle.width, 32, language)
+        XCTAssertEqual(success.width, idle.width, accuracy: 0.5, language)
+        XCTAssertEqual(success.height, idle.height, accuracy: 0.5, language)
+      }
+    }
   }
 
   func testToolboxViewRendersIdleAndCompletedInBothAppearances() async throws {

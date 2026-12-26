@@ -153,7 +153,6 @@ struct HomeView: View {
         .accessibilityLabel("Back to Home").accessibilityIdentifier("backToHomeButton")
         Text(pageTitle)
           .font(.system(size: PulseDesignTokens.toolbarTitle, weight: .bold))
-          .pulseContentFeedback(pageTitle)
           .accessibilityAddTraits(.isHeader)
       }
       Spacer(minLength: 0)

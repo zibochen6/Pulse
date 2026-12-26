@@ -204,6 +204,52 @@ final class ClipControllerTests: XCTestCase {
     XCTAssertTrue(reopened.isResultDone)
   }
 
+  func testModelDetectionDelaysOnlyTheSpinnerAndRespectsReducedMotion() async throws {
+    struct PausedCatalogReader: CodexModelCatalogReading {
+      let gate: AsyncStream<Void>
+
+      func readModelCatalog() async throws -> CodexModelCatalog {
+        for await _ in gate {}
+        throw CodexUsageError.binaryNotFound
+      }
+    }
+
+    let data = try Fixture()
+    defer { data.clean() }
+    let gate = AsyncStream<Void>.makeStream()
+    defer { gate.continuation.finish() }
+    let clips = data.controller(modelCatalog: PausedCatalogReader(gate: gate.stream))
+    let detection = Task { await clips.refreshCodexModels() }
+    try await until { clips.catalogState == .detecting }
+
+    func settings(reduced: Bool) -> some View {
+      ClipSettingsView(clips: clips).environment(\.pulseReduceMotionOverride, reduced)
+    }
+    func showsSpinner(_ view: NSView) -> Bool {
+      view is NSProgressIndicator || view.subviews.contains(where: showsSpinner)
+    }
+
+    let host = NSHostingView(rootView: settings(reduced: false))
+    host.frame = NSRect(x: 0, y: 0, width: 502, height: 334)
+    host.layoutSubtreeIfNeeded()
+    XCTAssertFalse(showsSpinner(host), "The first frame already says Detecting")
+    try await until {
+      host.layoutSubtreeIfNeeded()
+      return showsSpinner(host)
+    }
+    host.rootView = settings(reduced: true)
+    host.layoutSubtreeIfNeeded()
+    XCTAssertFalse(showsSpinner(host))
+    XCTAssertEqual(clips.catalogState, .detecting)
+
+    gate.continuation.finish()
+    await detection.value
+    host.rootView = settings(reduced: false)
+    host.layoutSubtreeIfNeeded()
+    XCTAssertFalse(showsSpinner(host))
+    guard case .unavailable = clips.catalogState else { return XCTFail("Missing failure state") }
+  }
+
   func testAutoDetectionSeedsUnsetDefaultsPreservesExplicitChoicesAndSyncsEfforts() async throws {
     let data = try Fixture()
     defer { data.clean() }

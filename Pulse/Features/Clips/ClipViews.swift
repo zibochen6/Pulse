@@ -308,11 +308,8 @@ struct ClipSettingsView: View {
             .font(.system(size: PulseDesignTokens.caption))
             .foregroundStyle(PulseDesignTokens.muted)
         case .detecting:
-          HStack(spacing: 6) {
-            Text("Local Codex")
-              .font(.system(size: PulseDesignTokens.label, weight: .semibold))
-            ProgressView().controlSize(.mini)
-          }
+          Text("Local Codex")
+            .font(.system(size: PulseDesignTokens.label, weight: .semibold))
           Text("Detecting available models and reasoning efforts…")
             .font(.system(size: PulseDesignTokens.caption))
             .foregroundStyle(PulseDesignTokens.muted)
@@ -349,11 +346,13 @@ struct ClipSettingsView: View {
       Button {
         Task { await clips.refreshCodexModels(force: true) }
       } label: {
-        Image(systemName: "arrow.clockwise")
-          .font(.system(size: 12.5, weight: .medium))
-          .frame(width: 28, height: 28)
+        PulseBusyGlyph(isBusy: isDetecting) {
+          Image(systemName: "arrow.clockwise")
+            .font(.system(size: 12.5, weight: .medium))
+        }
+        .frame(width: 28, height: 28)
       }
-      .buttonStyle(PulseIconButtonStyle())
+      .buttonStyle(PulseIconButtonStyle(isPending: isDetecting))
       .disabled(isDetecting)
       .help("Redetect Codex models")
       .accessibilityLabel("Redetect Codex models")

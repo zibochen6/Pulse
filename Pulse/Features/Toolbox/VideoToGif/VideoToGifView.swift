@@ -205,18 +205,7 @@ struct VideoToGifView: View {
         .buttonStyle(PulseActionButtonStyle(emphasis: .primary))
         .accessibilityIdentifier("revealGifInFinderButton")
 
-        Button {
-          controller.copyOutput()
-        } label: {
-          Label(
-            PulseLocalization.string(controller.copied ? "Copied" : "Copy GIF"),
-            systemImage: controller.copied ? "checkmark" : "doc.on.doc"
-          )
-          .foregroundStyle(controller.copied ? PulseDesignTokens.success : PulseDesignTokens.ink)
-          .pulseContentFeedback(controller.copied)
-        }
-        .buttonStyle(PulseActionButtonStyle())
-        .accessibilityIdentifier("copyGifButton")
+        GifCopyButton(copied: controller.copied) { controller.copyOutput() }
 
         Button("Save As…") {
           saveAs(result: result)
@@ -397,6 +386,30 @@ struct VideoToGifView: View {
       controller.handleDroppedURLs(urls)
     }
     return true
+  }
+}
+
+struct GifCopyButton: View {
+  let copied: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      // Both localized labels contribute their size, keeping Save As and the preview still.
+      ZStack {
+        Label("Copy GIF", systemImage: "doc.on.doc")
+          .opacity(copied ? 0 : 1)
+        Label("Copied", systemImage: "checkmark")
+          .foregroundStyle(copied ? PulseDesignTokens.success : PulseDesignTokens.ink)
+          // Animate the tint only. Cross-fading the two different titles produces double text.
+          .pulseContentFeedback(copied)
+          .opacity(copied ? 1 : 0)
+      }
+    }
+    .buttonStyle(PulseActionButtonStyle())
+    .accessibilityLabel(Text("Copy GIF"))
+    .accessibilityValue(copied ? Text("Copied") : Text(""))
+    .accessibilityIdentifier("copyGifButton")
   }
 }
 
