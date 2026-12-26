@@ -245,6 +245,25 @@ from zero. Host CPU uses all cores as 100%, a process uses one. Show disk scope,
 network scope, proxy limitations and partial totals. Revalidate helpers and
 group by app instance, never by name.
 
+For `ResourceRanking.items(in:retaining:held:)`, the current frame supplies
+values. An unchanged ranking before its deadline or under a hold may use
+unsorted input for slot lookup. Sort on a new ranking, an expired unlocked
+order, or release of the hold. A historical frame always gets its own order.
+Compare held values, identity, placeholders, and disclosure state with a
+fully sorted reference, including the 4,999/5,000 ms boundary.
+
+Keep the compact history lossless. `ResourceUsage` distinguishes each absent
+reading from every Double value. `ResourceApp` owners are immutable and compare
+by their fields across snapshots. `ResourceNative.sample(previous:)` may reuse
+decoded labels only for the same pid, launch time, uid and current nonempty
+path bytes. Unreadable paths must use the current kernel name. A changed path,
+including canonically equivalent text with different UTF-8 bytes, must reset
+the process delta baseline. Never skip a native identity or permission check.
+
+Measure both closed-window CPU and time to layout the latest frame on reopen
+before changing view subscriptions. A closed host can retain SwiftUI state.
+Suppressing all updates can move a full list rebuild into the next click.
+
 History is read-only. Locate may only reveal the same live instance. Hold the
 target across reordering, check user, identity, path and protection again at
 execution, and never fall back to killing by name or a bare PID. Confirm actual

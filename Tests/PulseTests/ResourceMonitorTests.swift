@@ -75,6 +75,27 @@ final class ResourceMonitorTests: XCTestCase {
     XCTAssertEqual(first.rows(grouped: true).count, 1)
   }
 
+  func testByteDistinctPathsDoNotInheritReadingsOrOldLabels() throws {
+    var reducer = ResourceReducer()
+    func sample(_ name: String, _ tick: UInt64) throws -> ResourceProcess {
+      let row = ResourceRawProcess(
+        id: raw(42, 1).id, parent: 1, name: name, path: "/app/" + name,
+        cpuSeconds: Double(tick), memory: 128, read: tick, written: tick)
+      let frame = reducer.reduce(
+        host([row], ticks: tick), network: .empty, applications: [:],
+        time: tick * 1_000, date: Date())
+      return try XCTUnwrap(frame.processes.first)
+    }
+    _ = try sample("café", 1)
+    let decomposed = "cafe\u{301}"
+    let changed = try sample(decomposed, 2)
+    XCTAssertEqual(Array(changed.path.utf8), Array(("/app/" + decomposed).utf8))
+    XCTAssertEqual(Array(changed.name.utf8), Array(decomposed.utf8))
+    XCTAssertNil(changed.usage.cpu)
+    XCTAssertNil(changed.usage.read)
+    XCTAssertEqual(try sample(decomposed, 3).usage.read, 1)
+  }
+
   func testRestartCountersPIDReuseAndSleepInvalidateDeltas() throws {
     var reducer = ResourceReducer()
     let net = ResourceNetworkSample(
@@ -191,5 +212,69 @@ final class ResourceMonitorTests: XCTestCase {
       }, protection: { _ in "Protected process" })
     c.request(try XCTUnwrap(snapshot.processes.first), force: false)
     XCTAssertEqual(c.action, .failed("Protected process"))
+  }
+}
+
+final class ResourceSampleValueTests: XCTestCase {
+  func testLabelsCheckPathBytesAndFallBackToTheCurrentKernelName() {
+    let prior = ResourceRawProcess(
+      id: .init(pid: 8, start: 17, uid: 501), parent: 1, name: "café", path: "/app/café",
+      cpuSeconds: nil, memory: nil, read: nil, written: nil)
+    let stable = ResourceNative.labels(path: "/app/café", name: "worker", prior: prior)
+    XCTAssertEqual(stable.name, prior.name)
+    XCTAssertEqual(stable.path, prior.path)
+    let moved = ResourceNative.labels(path: "/bin/new", name: "worker", prior: prior)
+    XCTAssertEqual(moved.name, "new")
+    let decomposed = "/app/cafe\u{301}"
+    let changed = ResourceNative.labels(path: decomposed, name: "worker", prior: prior)
+    XCTAssertEqual(Array(changed.path.utf8), Array(decomposed.utf8))
+    let invalid: [CChar] = [-1, 0]
+    let missing = ResourceNative.labels(path: invalid, name: "worker", prior: prior)
+    XCTAssertEqual(missing.path, "")
+    XCTAssertEqual(missing.name, "worker")
+    XCTAssertEqual(ResourceNative.labels(path: "", name: "kernel", prior: prior).name, "kernel")
+  }
+
+  func testOptionalReadingsPreservePresencePrecisionAndHashing() {
+    var values = Set<ResourceUsage>()
+    for mask in 0..<64 {
+      func field(_ index: Int, _ value: Double) -> Double? {
+        mask & (1 << index) == 0 ? nil : value
+      }
+      let usage = ResourceUsage(
+        cpu: field(0, 0), memory: field(1, -0.0), read: field(2, 1.nextUp),
+        written: field(3, .greatestFiniteMagnitude), download: field(4, .leastNonzeroMagnitude),
+        upload: field(5, .infinity))
+      XCTAssertEqual(usage.cpu, field(0, 0))
+      XCTAssertEqual(usage.memory?.bitPattern, field(1, -0.0)?.bitPattern)
+      XCTAssertEqual(usage.read, field(2, 1.nextUp))
+      XCTAssertEqual(usage.written, field(3, .greatestFiniteMagnitude))
+      XCTAssertEqual(usage.download, field(4, .leastNonzeroMagnitude))
+      XCTAssertEqual(usage.upload, field(5, .infinity))
+      XCTAssertTrue(values.insert(usage).inserted)
+    }
+    let nan = Double(bitPattern: 0x7ff8_0000_0000_0123)
+    let reading = ResourceUsage(
+      cpu: nan, memory: nil, read: nil, written: nil, download: nil, upload: nil)
+    XCTAssertEqual(reading.cpu?.bitPattern, nan.bitPattern)
+  }
+
+  func testOwnersCompareByContentAndTotalsKeepMissingColumns() {
+    let identity = ResourceIdentity(pid: 8, start: 17, uid: 501)
+    let app = ResourceApp(id: identity, name: "App", bundleID: "com.example")
+    let copy = ResourceApp(id: identity, name: "App", bundleID: "com.example")
+    XCTAssertEqual(Set([app, copy]).count, 1)
+    XCTAssertNotEqual(app, ResourceApp(id: identity, name: "Changed", bundleID: app.bundleID))
+    XCTAssertNotEqual(app, ResourceApp(id: identity, name: app.name, bundleID: nil))
+    func process(_ owner: ResourceApp, _ usage: ResourceUsage) -> ResourceProcess {
+      ResourceProcess(id: identity, name: "p", path: "/p", app: owner, usage: usage)
+    }
+    let first = ResourceUsage(cpu: 0, memory: nil, read: 1, written: nil, download: 3, upload: nil)
+    let last = ResourceUsage(cpu: nil, memory: 4, read: 5, written: nil, download: 0, upload: 6)
+    XCTAssertEqual(process(app, first), process(copy, first))
+    XCTAssertEqual(
+      ResourceUsage.sum([process(app, first), process(copy, last)]),
+      ResourceUsage(cpu: 0, memory: 4, read: 6, written: nil, download: 3, upload: 6, partial: true)
+    )
   }
 }

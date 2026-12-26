@@ -77,36 +77,65 @@ final class ResourceViewTests: XCTestCase {
     let recycled = ResourceProcess(
       id: .init(pid: python.id.pid, start: 888, uid: python.id.uid),
       name: python.name, path: python.path, app: nil, usage: busy)
-    func latest(_ replacement: [ResourceProcess]) -> [ResourceRanking.Item] {
-      ranking.items(
-        in: ResourceFrame(
-          id: 100_000, date: original.date, usage: original.usage, pressure: original.pressure,
-          processes: original.processes.filter { $0.id != python.id } + replacement,
-          networkUpdated: nil, gap: false))
+    func latest(_ replacement: [ResourceProcess], time: UInt64 = 100_000) -> ResourceFrame {
+      ResourceFrame(
+        id: time, date: original.date, usage: original.usage, pressure: original.pressure,
+        processes: original.processes.filter { $0.id != python.id } + replacement,
+        networkUpdated: nil, gap: false)
     }
-    let sorted = latest([swapped])
+    let changed = latest([swapped])
+    let sorted = ranking.items(in: changed)
     XCTAssertEqual(sorted.first?.target.id, python.id)
-    let pinned = order.updatingValues(from: sorted)
+    let pinned = ranking.items(in: changed, retaining: order, held: true)
     XCTAssertEqual(pinned.map(\.id), initial.map(\.id))
     XCTAssertEqual(pinned[1].usage.cpu, 250)
     XCTAssertTrue(pinned[1].available)
-    let changed = ResourceFrame(
-      id: 101_000, date: original.date, usage: original.usage, pressure: original.pressure,
-      processes: original.processes.filter { $0.id != python.id } + [swapped],
-      networkUpdated: nil, gap: false)
+    let before = ranking.items(in: latest([swapped], time: 5_999), retaining: order)
+    XCTAssertEqual(before.map(\.id), initial.map(\.id))
+    XCTAssertEqual(before[1].usage.cpu, 250)
+    let due = ranking.items(in: latest([swapped], time: 6_000), retaining: order)
+    XCTAssertEqual(due.map(\.id), sorted.map(\.id))
     let expanded = order.toggling(initial[0].target.id, in: changed)
-    let rows = expanded.updatingValues(from: expanded.ranking.items(in: changed))
+    let rows = expanded.ranking.items(in: changed, retaining: expanded, held: true)
     XCTAssertEqual(
       rows.map(\.name), ["Example Browser", "Renderer", "Browser", "Python", "Python"])
     let collapsed = expanded.toggling(initial[0].target.id, in: changed)
     XCTAssertEqual(collapsed.updatingValues(from: sorted).map(\.id), initial.map(\.id))
 
     for replacement in [[], [moved], [recycled]] {
-      let held = order.updatingValues(from: latest(replacement))
+      let held = ranking.items(in: latest(replacement), retaining: order, held: true)
       XCTAssertEqual(held.map(\.id), initial.map(\.id))
       XCTAssertFalse(held[1].available)
       XCTAssertNil(held[1].usage.cpu)
       XCTAssertEqual(held[1].target.path, python.path)
+    }
+  }
+
+  func testStableOrderMatchesSortedSlotLookupAndInvalidatesOnFilterChanges() {
+    let frame = sample(1)
+    let next = ResourceFrame(
+      id: 2_000, date: frame.date, usage: frame.usage, pressure: frame.pressure,
+      processes: frame.processes.reversed(), networkUpdated: nil, gap: false)
+    for query in ["", "renderer", "220", "Python", "unmatched"] {
+      for grouped in [false, true] {
+        var ranking = ResourceRanking()
+        ranking.grouped = grouped
+        ranking.search = query
+        ranking.expanded.insert(frame.processes[0].id)
+        let order = ResourceRankOrder(
+          ranking.items(in: frame), ranking: ranking, timestamp: frame.id)
+        let expected = order.updatingValues(from: ranking.items(in: next))
+        let actual = ranking.items(in: next, retaining: order)
+        XCTAssertEqual(actual.map(\.id), expected.map(\.id))
+        XCTAssertEqual(actual.map(\.usage), expected.map(\.usage))
+        XCTAssertEqual(actual.map(\.open), expected.map(\.open))
+        XCTAssertEqual(actual.map(\.available), expected.map(\.available))
+
+        ranking.search = query.isEmpty ? "Renderer" : ""
+        XCTAssertEqual(
+          ranking.items(in: next, retaining: order, held: true).map(\.id),
+          ranking.items(in: next).map(\.id))
+      }
     }
   }
 

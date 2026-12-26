@@ -2,15 +2,38 @@ import Foundation
 
 struct ResourceIdentity: Hashable, Sendable {
   let pid: Int32
+  let uid: UInt32
   /// Microseconds since the Unix epoch. PID alone is not an identity.
   let start: UInt64
-  let uid: UInt32
+
+  init(pid: Int32, start: UInt64, uid: UInt32) {
+    self.pid = pid
+    self.start = start
+    self.uid = uid
+  }
 }
 
-struct ResourceApp: Hashable, Sendable {
+/// All members of an app family can share the same immutable owner within a frame.
+final class ResourceApp: Hashable, Sendable {
   let id: ResourceIdentity
   let name: String
   let bundleID: String?
+
+  init(id: ResourceIdentity, name: String, bundleID: String?) {
+    self.id = id
+    self.name = name
+    self.bundleID = bundleID
+  }
+
+  static func == (lhs: ResourceApp, rhs: ResourceApp) -> Bool {
+    lhs.id == rhs.id && lhs.name == rhs.name && lhs.bundleID == rhs.bundleID
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine(id)
+    hasher.combine(name)
+    hasher.combine(bundleID)
+  }
 }
 
 enum ResourcePressure: Int, Sendable {
@@ -37,31 +60,65 @@ struct ResourceRawSample: Sendable {
 }
 
 struct ResourceUsage: Hashable, Sendable {
-  let cpu: Double?
-  let memory: Double?
-  let read: Double?
-  let written: Double?
-  let download: Double?
-  let upload: Double?
-  var partial = false
+  // Store the presence flags together to avoid six separately padded Double?
+  // values per process per frame. Every Double bit pattern remains available.
+  private let cpuValue, memoryValue, readValue, writtenValue, downloadValue, uploadValue: Double
+  private let hasCPU, hasMemory, hasRead, hasWritten, hasDownload, hasUpload: Bool
+  let partial: Bool
+
+  init(
+    cpu: Double?, memory: Double?, read: Double?, written: Double?,
+    download: Double?, upload: Double?, partial: Bool = false
+  ) {
+    cpuValue = cpu ?? 0
+    memoryValue = memory ?? 0
+    readValue = read ?? 0
+    writtenValue = written ?? 0
+    downloadValue = download ?? 0
+    uploadValue = upload ?? 0
+    hasCPU = cpu != nil
+    hasMemory = memory != nil
+    hasRead = read != nil
+    hasWritten = written != nil
+    hasDownload = download != nil
+    hasUpload = upload != nil
+    self.partial = partial
+  }
+
+  var cpu: Double? { hasCPU ? cpuValue : nil }
+  var memory: Double? { hasMemory ? memoryValue : nil }
+  var read: Double? { hasRead ? readValue : nil }
+  var written: Double? { hasWritten ? writtenValue : nil }
+  var download: Double? { hasDownload ? downloadValue : nil }
+  var upload: Double? { hasUpload ? uploadValue : nil }
 
   static func sum(_ processes: [ResourceProcess]) -> Self {
     var incomplete = false
-    func total(_ key: KeyPath<ResourceUsage, Double?>) -> Double? {
-      var result: Double?
-      for process in processes {
-        if let value = process.usage[keyPath: key] {
-          result = (result ?? 0) + value
-        } else {
-          incomplete = true
-        }
+    var cpu: Double?
+    var memory: Double?
+    var read: Double?
+    var written: Double?
+    var download: Double?
+    var upload: Double?
+    func add(_ value: Double?, to total: inout Double?) {
+      if let value {
+        total = (total ?? 0) + value
+      } else {
+        incomplete = true
       }
-      return result
+    }
+    for process in processes {
+      let usage = process.usage
+      add(usage.cpu, to: &cpu)
+      add(usage.memory, to: &memory)
+      add(usage.read, to: &read)
+      add(usage.written, to: &written)
+      add(usage.download, to: &download)
+      add(usage.upload, to: &upload)
     }
     return Self(
-      cpu: total(\.cpu), memory: total(\.memory), read: total(\.read),
-      written: total(\.written), download: total(\.download), upload: total(\.upload),
-      partial: incomplete)
+      cpu: cpu, memory: memory, read: read, written: written, download: download,
+      upload: upload, partial: incomplete)
   }
 }
 

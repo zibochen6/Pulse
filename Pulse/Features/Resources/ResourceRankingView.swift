@@ -33,7 +33,20 @@ struct ResourceRanking: Equatable {
     }
   }
 
-  func items(in frame: ResourceFrame) -> [Item] {
+  func items(in frame: ResourceFrame, retaining order: ResourceRankOrder? = nil, held: Bool = false)
+    -> [Item]
+  {
+    if let order, order.ranking == self, !order.shouldRefresh(at: frame.id, held: held) {
+      // Slot matching consumes keys, not positions. Keep the current readings
+      // and membership checks, but skip both group and child sorts.
+      return order.updatingValues(from: makeItems(in: frame, sorted: false))
+    }
+    return makeItems(in: frame, sorted: true)
+  }
+
+  fileprivate func makeItems(
+    in frame: ResourceFrame, sorted: Bool, parent: ResourceIdentity? = nil
+  ) -> [Item] {
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     func matches(_ name: String, _ target: ResourceProcess) -> Bool {
       query.isEmpty || String(target.id.pid) == query
@@ -48,12 +61,13 @@ struct ResourceRanking: Equatable {
       return descending ? left > right : left < right
     }
     var result = [Item]()
-    let groups = frame.rows(grouped: grouped).sorted {
-      precedes($0.usage, $1.usage, $0.id.pid, $1.id.pid)
+    var groups = frame.rows(grouped: grouped)
+    if sorted && parent == nil {
+      groups.sort { precedes($0.usage, $1.usage, $0.id.pid, $1.id.pid) }
     }
-    for row in groups {
+    for row in groups where parent == nil || row.id == parent {
       let showAll = matches(row.name, row.target)
-      let members = showAll ? row.children : row.children.filter { matches($0.name, $0) }
+      var members = showAll ? row.children : row.children.filter { matches($0.name, $0) }
       guard showAll || !members.isEmpty else { continue }
       let open = expanded.contains(row.id) || !showAll
       result.append(
@@ -61,7 +75,10 @@ struct ResourceRanking: Equatable {
           target: row.target, name: row.name, usage: row.usage,
           isChild: false, open: members.isEmpty || !showAll ? nil : open))
       if open {
-        for p in members.sorted(by: { precedes($0.usage, $1.usage, $0.id.pid, $1.id.pid) }) {
+        if sorted {
+          members.sort { precedes($0.usage, $1.usage, $0.id.pid, $1.id.pid) }
+        }
+        for p in members {
           result.append(Item(target: p, name: p.name, usage: p.usage, isChild: true, open: nil))
         }
       }
@@ -94,7 +111,7 @@ struct ResourceRankOrder {
     var rows = slots.filter { !$0.isChild || $0.target.app?.id != parent }
     if opening, let index = rows.firstIndex(where: { !$0.isChild && $0.target.id == parent }) {
       let existing = Set(rows.map(\.id))
-      let children = next.items(in: frame).filter {
+      let children = next.makeItems(in: frame, sorted: true, parent: parent).filter {
         $0.isChild && $0.target.app?.id == parent && !existing.contains($0.id)
       }
       rows.insert(contentsOf: children, at: index + 1)
@@ -103,10 +120,11 @@ struct ResourceRankOrder {
   }
 
   func updatingValues(from items: [ResourceRanking.Item]) -> [ResourceRanking.Item] {
-    let byKey = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+    let byKey = Dictionary(uniqueKeysWithValues: items.indices.lazy.map { (items[$0].id, $0) })
     return slots.map { slot in
-      guard let current = byKey[slot.id],
-        current.target.name == slot.target.name, current.target.path == slot.target.path,
+      guard let index = byKey[slot.id] else { return slot }
+      let current = items[index]
+      guard current.target.name == slot.target.name, current.target.path == slot.target.path,
         current.target.app?.id == slot.target.app?.id,
         current.target.app?.bundleID == slot.target.app?.bundleID
       else { return slot }
@@ -127,10 +145,7 @@ struct ResourceRankingView: View {
   let quit: (ResourceProcess) -> Void
 
   var body: some View {
-    let sorted = ranking.items(in: frame)
-    let items =
-      !historical && order?.ranking == ranking
-      ? order?.updatingValues(from: sorted) ?? sorted : sorted
+    let items = ranking.items(in: frame, retaining: historical ? nil : order, held: held)
     VStack(spacing: 0) {
       header
       Rectangle().fill(PulseDesignTokens.border).frame(height: 1)
@@ -185,20 +200,21 @@ struct ResourceRankingView: View {
     .clipShape(RoundedRectangle(cornerRadius: PulseDesignTokens.cornerMedium))
     .pulsePaper(PulseDesignTokens.surface, radius: PulseDesignTokens.cornerMedium)
     .onHover { hovering = $0 }
-    .onAppear { refresh(sorted) }
+    .onAppear { refresh(items) }
     .onDisappear {
       hovering = false
       order = nil
     }
-    .onChange(of: historical) { _ in refresh(sorted) }
+    .onChange(of: historical) { _ in refresh(items) }
     .onChange(of: ranking) { value in
-      if order?.ranking != value { refresh(sorted) }
+      if order?.ranking != value { refresh(items) }
     }
     .onChange(of: frame.id) { time in
-      if order?.shouldRefresh(at: time, held: held) == true { refresh(sorted) }
+      if order?.shouldRefresh(at: time, held: held) == true { refresh(items) }
     }
     .onChange(of: held) { holding in
-      if !holding { refresh(sorted) }
+      // Releasing a hold always resumes sorting, even within the five-second window.
+      if !holding && !historical { refresh(ranking.items(in: frame)) }
     }
   }
 

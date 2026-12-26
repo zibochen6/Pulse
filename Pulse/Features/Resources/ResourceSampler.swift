@@ -7,7 +7,7 @@ struct ResourceApplication: Sendable {
 }
 
 struct ResourceReducer {
-  private var previous: [ResourceIdentity: ResourceRawProcess] = [:]
+  private(set) var previous: [ResourceIdentity: ResourceRawProcess] = [:]
   private var previousTime: UInt64?
   private var hostBusy: UInt64 = 0
   private var hostTotal: UInt64 = 0
@@ -89,7 +89,14 @@ struct ResourceReducer {
     processes.reserveCapacity(raw.count)
     for p in raw.values {
       let prior = gap ? nil : previous[p.id]
-      let old = prior?.path == p.path ? prior : nil
+      // Swift String equality accepts different Unicode encodings of the same
+      // text. Keep the byte-level path check used by the native sampler.
+      let old = prior.flatMap { previous in
+        let matches = previous.path.withCString { path in
+          p.path.withCString { strcmp(path, $0) == 0 }
+        }
+        return matches ? previous : nil
+      }
       let cpu: Double?
       if let seconds = p.cpuSeconds, let before = old?.cpuSeconds, seconds >= before, let elapsed {
         cpu = 100 * (seconds - before) / elapsed
@@ -104,16 +111,11 @@ struct ResourceReducer {
       let usage = ResourceUsage(
         cpu: cpu, memory: p.memory.map { Double($0) }, read: read,
         written: written, download: traffic?.download, upload: traffic?.upload)
-      // Reuse immutable string storage across snapshots, not just within a single tick.
-      let stable = old?.name == p.name ? old : nil
+      // ResourceNative already reuses the labels of an unchanged process.
       processes.append(
         ResourceProcess(
-          id: p.id, name: stable?.name ?? p.name,
-          path: stable?.path ?? p.path, app: owner(p), usage: usage))
-      next[p.id] = ResourceRawProcess(
-        id: p.id, parent: p.parent,
-        name: stable?.name ?? p.name, path: stable?.path ?? p.path, cpuSeconds: p.cpuSeconds,
-        memory: p.memory, read: p.read, written: p.written)
+          id: p.id, name: p.name, path: p.path, app: owner(p), usage: usage))
+      next[p.id] = p
     }
     previous = next
     let usage = ResourceUsage(
@@ -136,7 +138,7 @@ actor ResourceSampler {
       network.start()
       started = true
     }
-    let snapshot = ResourceNative.sample()
+    let snapshot = ResourceNative.sample(previous: reducer.previous)
     let delta = origin.duration(to: .now).components
     let now = UInt64(delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000)
     return reducer.reduce(
