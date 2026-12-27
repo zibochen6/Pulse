@@ -1,0 +1,4 @@
+"NSScreenCaptureUsageDescription" = "Record the screen, window, or region you select and save it to your chosen folder.";
+"NSAudioCaptureUsageDescription" = "Include computer audio in your screen recording without using the microphone.";
+"NSDownloadsFolderUsageDescription" = "Find recordings to edit and save screen recordings here when you choose this folder.";
+"NSDesktopFolderUsageDescription" = "Access your editing workspace and save recordings to the folder you choose.";

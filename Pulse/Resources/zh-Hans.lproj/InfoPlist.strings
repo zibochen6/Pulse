@@ -1,0 +1,4 @@
+"NSScreenCaptureUsageDescription" = "录制你选择的屏幕、窗口或区域，并将视频保存到指定的文件夹。";
+"NSAudioCaptureUsageDescription" = "在录屏中保留电脑播放的声音。不会使用麦克风。";
+"NSDownloadsFolderUsageDescription" = "查找要剪辑的视频，或按你的选择将录屏保存到下载文件夹。";
+"NSDesktopFolderUsageDescription" = "访问你选择的剪辑工作区，或将录屏保存到指定的文件夹。";

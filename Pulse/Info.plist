@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Record the screen, window, or region you select and save it to your chosen folder.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Include computer audio in your screen recording without using the microphone.</string>
+</dict>
+</plist>

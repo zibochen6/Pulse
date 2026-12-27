@@ -91,6 +91,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   private lazy var toolboxPresentation = ToolboxPresentation(defaults: Self.runtimeDefaults)
   private lazy var videoToGif = VideoToGifController(defaults: Self.runtimeDefaults)
   private var toolboxController: ToolboxWindowController?
+  private var recordingSession: ScreenRecordingSession?
   private let interactionHolds = PopoverInteractionHolds()
   private var menuSubscriptions = Set<AnyCancellable>()
   private var menuLeases: [ObjectIdentifier: PopoverInteractionHolds.Lease] = [:]
@@ -112,6 +113,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       } else {
         NSApp.terminate(nil)
       }
+    },
+    finishRecording: { [weak self] in
+      await self?.recordingSession?.prepareForExit() ?? false
     })
   private let pages = PopoverPageController()
   private lazy var focusChime = NSSound(named: "Glass")
@@ -360,6 +364,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
           self?.showSettings(destination, provider: provider)
         },
         onOpenToolbox: { [weak self] in self?.showToolbox() },
+        onOpenRecording: { [weak self] in self?.openRecording() },
         onRestartRequested: { [weak self] in self?.requestExit(restarting: true) },
         resources: resources, onOpenResources: { [weak self] in self?.showToolbox(.resources) },
         networkStatus: networkStatus, clips: clips, focusTimer: focusTimer,
@@ -449,7 +454,21 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite
         || completionLog.hasPendingWrite,
       focusSessionActive: focusTimer.isRunning, clipJobActive: clips.snapshot.phase.isActive,
-      toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting)
+      toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting,
+      recordingOpen: recordingSession?.blocksAutomaticInstall == true,
+      recordingBusy: recordingSession?.controller.isBusy == true)
+  }
+
+  private func openRecording() {
+    guard Self.runtimeServices.permitsLiveAccess, !exitCoordinator.isRequestPending else { return }
+    reopenIntent.clear()
+    if recordingSession == nil {
+      recordingSession = ScreenRecordingSession(defaults: Self.runtimeDefaults) { [weak self] in
+        self?.updates.scheduleAutomaticInstallWhenIdle()
+      }
+    }
+    if popover.isShown { hoverController.requestClose() }
+    recordingSession?.controller.open()
   }
 
   @objc func openToolbox(_ sender: Any?) { showToolbox() }
@@ -563,7 +582,11 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if approvedTermination { return .terminateNow }
-    if !exitPolicy.hasUnsavedEdits && !exitPolicy.hasPendingWrites { return .terminateNow }
+    if !exitPolicy.hasUnsavedEdits && !exitPolicy.hasPendingWrites && !exitPolicy.recordingBusy
+      && !exitCoordinator.isRequestPending
+    {
+      return .terminateNow
+    }
     requestExit(restarting: false)
     return .terminateCancel
   }

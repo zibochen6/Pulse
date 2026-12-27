@@ -19,6 +19,8 @@ targets:
     platform: macOS
     sources:
       - path: Pulse
+        excludes:
+          - Info.plist
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
     settings:
@@ -27,10 +29,11 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Pulse/Features/Network/PulseNetwork.h
         OTHER_LDFLAGS: "$(inherited) -lcurl"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Pulse/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Pulse
         INFOPLIST_KEY_LSUIElement: YES
-        INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "Find the latest recording when you click Edit recording."
-        INFOPLIST_KEY_NSDesktopFolderUsageDescription: "Read the editing workspace you selected and save finished recordings."
+        INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "Find recordings to edit and save screen recordings here when you choose this folder."
+        INFOPLIST_KEY_NSDesktopFolderUsageDescription: "Access your editing workspace and save recordings to the folder you choose."
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: 0.1.48
         CURRENT_PROJECT_VERSION: 52

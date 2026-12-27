@@ -34,6 +34,7 @@ struct HomeView: View {
   @ObservedObject var localPresentation: LocalTaskPresentation = LocalTaskPresentation()
   var onOpenSettings: (SettingsDestination?, ProviderID?) -> Void = { _, _ in }
   var onOpenToolbox: () -> Void = {}
+  var onOpenRecording: (() -> Void)? = nil
   var onRestartRequested: () -> Void = {}
   var resources: ResourceController?
   var onOpenResources: () -> Void = {}
@@ -157,6 +158,20 @@ struct HomeView: View {
       }
       Spacer(minLength: 0)
       if pages.page == .home {
+        if let onOpenRecording {
+          Button(action: onOpenRecording) {
+            Image(systemName: "record.circle")
+              .font(.system(size: 15, weight: .semibold))
+              .foregroundStyle(PulseDesignTokens.destructive)
+          }
+          .buttonStyle(PulseIconButtonStyle(circular: true))
+          .help(PulseLocalization.string("Screen Recording"))
+          .accessibilityLabel(PulseLocalization.string("Screen Recording"))
+          .accessibilityIdentifier("openRecordingButton")
+          .anchorPreference(key: ProviderHeaderBoundsKey.self, value: .bounds) {
+            ["openRecordingButton": $0]
+          }
+        }
         if let clips {
           ClipHomeButton(
             clips: clips, open: { pages.showClipTask() },
@@ -184,7 +199,9 @@ struct HomeView: View {
   }
 
   private var quickCopyShortcut: some View {
-    Button { pages.showQuickCopy() } label: {
+    Button {
+      pages.showQuickCopy()
+    } label: {
       Image(systemName: "doc.on.doc")
         .font(.system(size: 13.5, weight: .medium))
         .frame(width: 28, height: 28)
