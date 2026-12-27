@@ -2,20 +2,20 @@
 
 Pulse is an early-stage, local-first macOS menu bar assistant for people who use AI services every day. The intended product brings AI usage status and daily to-dos into one quick daily entry point.
 
-**Pulse 0.1.48** checks off tasks in place. The title fades to a softer color as a line follows the text. Today Tasks puts unfinished items first the next time you open the list.
+**Pulse 0.1.49** adds [screen recording](#record-your-screen) with system sound. Choose a display, a window or a region and save the video directly to your preferred folder. Pulse never opens the microphone.
 
-The menu bar remains Codex-only. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
+The usage indicator in the menu bar shows Codex. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
 
 [View the earlier interface and 18-second demo](docs/media/ui-redesign/README.md) in English or Simplified Chinese. All preview values and tasks are clearly labelled sample data.
 
 ## Download and install
 
-Download [Pulse 0.1.48](https://github.com/zibochen6/Pulse/releases/tag/v0.1.48)
+Download [Pulse 0.1.49](https://github.com/zibochen6/Pulse/releases/tag/v0.1.49)
 for macOS 13 or newer (Apple Silicon and Intel). Open the DMG and drag Pulse
 to Applications. Quit the previous Pulse instance before replacing it, then
 launch `/Applications/Pulse.app`; its settings and task storage are retained.
-The release publishes `Pulse-0.1.48.dmg` with a SHA-256 checksum for manual
-installs, plus `Pulse-0.1.48.zip` and its checksum for the in-app updater; the
+The release publishes `Pulse-0.1.49.dmg` with a SHA-256 checksum for manual
+installs, plus `Pulse-0.1.49.zip` and its checksum for the in-app updater; the
 DMG and ZIP contain the same signed app.
 
 This preview is signed with an Apple Development certificate, **not Developer ID
@@ -23,7 +23,7 @@ signed or notarized**. macOS may block first launch. If you trust the downloaded
 build, use the available **Open Anyway** option in System Settings → Privacy &
 Security after attempting to launch; follow [Apple's guidance](https://support.apple.com/102445)
 and do not disable Gatekeeper. Source builds
-remain available below. See [0.1.48 release notes](docs/releases/0.1.48.md) for
+remain available below. See [0.1.49 release notes](docs/releases/0.1.49.md) for
 changes and current limits.
 
 ## Resource Monitor
@@ -80,6 +80,18 @@ development builds report that updates are disabled. Updates are enabled from
 Apple Development signed, not Developer ID signed or notarized. See
 [the auto-update contract](docs/auto-update.md) for the verification chain and
 failure behavior.
+
+## Record your screen
+
+1. Click **Screen Recording** next to the scissors on Home. Select one display, one window or a region on one display. Drag the region or resize it by its edges, then click **Done**. macOS may ask for screen recording permission. On macOS 14 or later, the system picker handles display and window selection.
+2. Check **System Audio** and the folder, then click **Start Recording**. Sound defaults to on. Click the speaker before or during recording to mute or restore sound in the video. The Mac's playback volume and input device stay unchanged.
+3. Click the red stop control in the menu bar. You can also reopen **Screen Recording** or use **Control–Option–Command–R** when the shortcut is available. Once Pulse has finished saving, use **Show in Finder** to locate the MP4.
+
+Pulse remembers the folder you choose. The default is `~/Movies/Pulse/`. Filenames start with `Pulse-YYYY-MM-DD-HHmmss` and receive a numeric suffix when needed. If a destination drive is missing, reconnect it or choose another folder. The editor's Downloads selection rules stay separate.
+
+A window recording follows that window. Audio may include other windows from the same app. A region records everything visible inside its bounds and may include sound from outside the rectangle. Muting replaces the corresponding system audio samples with silence before encoding. System audio can still reach memory while muted. Pulse never requests microphone access or uploads the video. A folder you choose may have its own sync service.
+
+Pulse uses ScreenCaptureKit and hardware H.264 encoding at up to 30 fps within a 4K frame, with AAC for system audio. If the hardware encoder cannot handle the chosen size, try a smaller area. Locking the Mac or putting it to sleep ends the recording. Pulse tries to save the recorded portion and reports any interruption.
 
 ## Edit a recording
 
@@ -226,7 +238,13 @@ See [UI layout and interaction](docs/ui-layout-refactor.md), [Codex integration]
 
 ## 中文简介
 
-**0.1.48 让待办在原地打勾、划线、变浅。** 在「今日待办」里连续勾选时，任务和同步提示都留在原位。切到其他标签或页面再回来，或关掉面板重新打开时，未完成项才会排到前面。工作、思考等本地列表保留原顺序。
+**0.1.49 新增录屏。** 点击首页剪刀左侧的红色圆圈，选择「整屏」「窗口」或「框选区域」，确认声音和保存目录后点「开始录制」。框选时可拖动或调整边缘，选好后点「完成」。首次使用时，按 macOS 提示允许录制所选内容。
+
+录制时点菜单栏的扬声器可随时静音或恢复，点红色停止键结束。快捷键可用时也能按 ⌃⌥⌘R 停止。视频自动保存为 MP4，默认位置是 `~/Movies/Pulse/`，更换文件夹后会记住。保存完成后可点「在访达中显示」。
+
+Pulse 不会打开麦克风，也不改变耳机或电脑的播放音量。系统声音默认开启。录制窗口时可能包含同一应用其他窗口的声音，框选也可能录入区域外的声音。关闭声音后，系统音频仍可能短暂进入内存，对应片段写入视频前会替换为静音。
+
+**待办在原地打勾、划线、变浅。** 在「今日待办」里连续勾选时，任务和同步提示都留在原位。切到其他标签或页面再回来，或关掉面板重新打开时，未完成项才会排到前面。工作、思考等本地列表保留原顺序。
 
 鼠标进入排行后，数值继续刷新，行的位置保持不动。点击一行可持续选中，点击「恢复排序」即可解除。 点击首页的 CPU 和内存摘要，或打开「工具箱 → 资源监控」。点选曲线上的峰值即可回看当时的占用排行。点击「定位」找到仍在运行的同一任务，核对名称、进程号和路径后再决定是否退出。强制退出可能丢失未保存的数据。记录仅在本机内存中保留最近 5 分钟。「设置 → 通用 → 资源异常提醒」默认关闭。
 

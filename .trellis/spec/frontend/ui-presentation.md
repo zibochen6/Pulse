@@ -295,3 +295,19 @@ Resource alerts have their own opt-in preference. The simulation and test
 hosts must not start live monitoring, request notification permission or modify
 the user's actual preferences. Test both languages and appearances, history
 and identity changes, denial and cooldown, and the installed helper lifecycle.
+
+## Screen recording
+
+Keep the Home recording button next to the scissors. Opening the toolbar
+clears popover reopen intent. The application delegate owns one lazy
+`ScreenRecordingSession` independent of Home and Settings. Only an explicit
+Start on a current source may begin recording. A dismissed active toolbar
+leaves the stream alive. Reopening during selection cancels the pending picker.
+Keep the bottom actions stationary as hints and errors change height.
+
+The usage status item stays independent. Create transient mute and stop
+buttons only for recording, update elapsed time locally and remove the timer
+during saving. Register Control–Option–Command–R only while recording and
+retain a visible control if registration fails. Show the final path only
+after publishing. A recovery file gets a failure message and Finder action.
+See the [capture and output contract](../backend/screen-recording.md).

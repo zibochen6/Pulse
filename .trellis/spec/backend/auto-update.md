@@ -77,6 +77,11 @@ log: `~/Library/Logs/Pulse/update.log`.
   relaunch the app. Explicit restart/quit preflight runs before installer launch;
   cancellation must leave installer invocation count zero. See frontend
   [UI presentation](../frontend/ui-presentation.md) for shared draft protection.
+- A non-idle recording surface blocks automatic installation. On dismissal
+  re-arm the idle check. Explicit restart and quit share the recording
+  preflight. Request a stop before waiting, and leave the app running if
+  finalization fails or the user cancels. Do not discard drafts before this
+  preflight passes. See [screen recording](./screen-recording.md).
 - The updater must never modify user data: `tasks.json`, UserDefaults values
   other than the updater's own automatic-check/last-check/skipped-version
   keys, and Keychain items are untouched. Installation writes only the app
