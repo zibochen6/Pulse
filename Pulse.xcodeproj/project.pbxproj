@@ -1139,7 +1139,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pulse;
@@ -1150,7 +1150,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.48;
+				MARKETING_VERSION = 0.1.49;
 				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
@@ -1164,7 +1164,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pulse;
@@ -1175,7 +1175,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.48;
+				MARKETING_VERSION = 0.1.49;
 				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
