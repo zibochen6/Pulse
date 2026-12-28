@@ -85,31 +85,32 @@ is transient. Never persist it to a board, queue, cache or completion log.
   writes participate in the app's exit/update policy. Durable queued writes
   don't prevent relaunch.
 
-## Monthly completion review log
+## Monthly completion review log (replaced by Daily Note Completion Sync in 0.1.52)
 
-`TaskCompletionLogController` and the serial `TaskCompletionLogStore` actor
-archive completed tasks (both local custom tag lists and paired Today Tasks,
-including habits) into monthly Markdown files (`YYYY-MM.md`) inside the
-configured folder (default `<vault>/看板/待办复盘`, overridable via a relative
-vault subpath or custom directory).
+Starting in 0.1.52, `TaskDiaryLogController` and the serial `TaskDiaryLogStore`
+actor replace the standalone monthly review log (`看板/待办复盘/YYYY-MM.md`) as
+the single completion destination. Completed tasks from all sources (local lists,
+daily repeating tasks, and paired Today Tasks including habits) are written
+directly into the completion day's Obsidian daily note using a configurable
+relative path template (default `Daily/{YYYY}/{YYYY-MM}.md`, supporting `{YYYY}`,
+`{MM}`, `{DD}`, `{YYYY-MM}`, `{YYYY-MM-DD}`).
 
-- Entries use invisible HTML comment anchors (`<!-- pulse:... -->`):
-  `local:<taskUUID>` for non-repeating local tasks,
-  `local:<taskUUID>:<YYYY-MM-DD>` for daily repeating tasks, and
-  `today:<id>:<YYYY-MM-DD>` / `habit:<id>:<YYYY-MM-DD>` for Today rows.
-- Days are ordered newest-first (`## YYYY-MM-DD`) and grouped under
-  `### <groupName>`. Only anchored lines and empty parent headings created by
-  removing those lines are touched; frontmatter and hand-written notes remain
-  intact.
-- Unchecking a task removes its matching entry (including across day/month
-  boundaries via `Application Support/Pulse/completion-log-index.json`) and
-  prunes empty `###` / `##` headings.
-- Deleting a completed task, deleting a tag list, removing a Today task in
-  Obsidian, or daily repeat reset on the next day **preserves** historical log
-  entries.
-- Writes verify regular-file/directory types via `lstat` (rejecting symlinks),
-  use atomic replacement with read-back byte checks, and participate in
-  `PulseExitPolicy.hasPendingWrites`.
+- Entries are written directly under `## YYYY-MM-DD` (matching `## YYYY-MM-DD` or
+  `## YYYY-MM-DD <suffix>`) with no tag/group heading:
+  `- ✅ ~~<title>~~ \`HH:mm\` <!-- pulse-diary:<key> -->`.
+- Missing date headings are inserted in ascending chronological order (appended
+  at the end when newer than existing dates). Frontmatter, prose, CRLF/LF line
+  endings, and blank lines outside Pulse-managed lines are preserved losslessly.
+- Unchecking removes the matching line (across day/month boundaries via
+  `Application Support/Pulse/daily-diary-log-index.json`) and prunes a date
+  heading only if it has zero remaining non-blank lines.
+- Deleting a completed task, deleting a tag list, archiving, removing a Today
+  task in Obsidian, or daily repeat reset on the next day **preserves** the
+  diary entry.
+- Both `TaskCompletionLogStore` and `TaskDiaryLogStore` reuse
+  `TaskMarkdownFileIO` (`lstat` regular/directory/intermediate-parent checks
+  rejecting symlinks, atomic writes, and exact byte read-back verification).
+  `diaryLog.hasPendingWrite` participates in `PulseExitPolicy.hasPendingWrites`.
 
 ## Verification
 

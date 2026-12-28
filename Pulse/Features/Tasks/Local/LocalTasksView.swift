@@ -727,8 +727,8 @@ struct LocalTasksView: View {
     }
     return PulseLocalization.format(
       count == 1
-        ? "Archive %lld completed task to the review log (undoable)"
-        : "Archive %lld completed tasks to the review log (undoable)",
+        ? "Archive %lld completed task to the daily note (undoable)"
+        : "Archive %lld completed tasks to the daily note (undoable)",
       count)
   }
 

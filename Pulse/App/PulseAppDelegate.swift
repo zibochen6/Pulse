@@ -60,15 +60,15 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     live: Self.runtimeServices.permitsLiveAccess)
   private lazy var clipNotifications = ClipNotifications()
   private let todayPresentation = TodayTaskPresentation()
-  private lazy var completionLog: TaskCompletionLogController = {
+  private lazy var diaryLog: TaskDiaryLogController = {
     let indexURL =
       Self.runtimeServices.permitsLiveAccess
-      ? TaskCompletionLogStore.defaultIndexURL
+      ? TaskDiaryLogStore.defaultIndexURL
       : FileManager.default.temporaryDirectory.appendingPathComponent(
-        "PulseTestHost-\(ProcessInfo.processInfo.processIdentifier)/completion-log-index.json")
-    return TaskCompletionLogController(
+        "PulseTestHost-\(ProcessInfo.processInfo.processIdentifier)/daily-diary-log-index.json")
+    return TaskDiaryLogController(
       defaults: Self.runtimeDefaults,
-      store: TaskCompletionLogStore(indexURL: indexURL),
+      store: TaskDiaryLogStore(indexURL: indexURL),
       vaultURLProvider: { [weak self] in self?.todayBridge.vaultURL })
   }()
   private lazy var quickCopy: QuickCopyController = {
@@ -419,28 +419,23 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   }
 
   private func configureCompletionLog() {
-    localTasks.onTaskCompletionChanged = { [weak self] task, previousDay, groupName, completed, date
-      in
-      self?.completionLog.handleLocalCompletion(
-        task: task, previousLastCompletedDay: previousDay, groupName: groupName,
-        completed: completed, at: date)
+    localTasks.onTaskCompletionChanged = { [weak self] task, previousDay, _, completed, date in
+      self?.diaryLog.handleLocalCompletion(
+        task: task, previousLastCompletedDay: previousDay, completed: completed, at: date)
     }
-    localTasks.onTaskUpdated = { [weak self] task, groupName in
-      self?.completionLog.handleLocalTaskUpdated(task: task, groupName: groupName)
-    }
-    localTasks.onTagRenamed = { [weak self] tagID, newName, tasks in
-      self?.completionLog.handleLocalTagRenamed(tagID: tagID, newName: newName, tasks: tasks)
+    localTasks.onTaskUpdated = { [weak self] task, _ in
+      self?.diaryLog.handleLocalTaskUpdated(task: task)
     }
     localTasks.onArchiveTasks = { [weak self] items in
       guard let self else { return }
-      try await self.completionLog.ensureBatchLogged(items)
+      try await self.diaryLog.ensureBatchLogged(items)
     }
     todayBridge.onTaskCompletionChanged = { [weak self] task, day, completed, date in
-      self?.completionLog.handleTodayCompletion(
+      self?.diaryLog.handleTodayCompletion(
         task: task, day: day, completed: completed, at: date)
     }
     todayBridge.onConnectedSnapshot = { [weak self] day, tasks in
-      self?.completionLog.handleTodayConnectedSnapshot(day: day, tasks: tasks)
+      self?.diaryLog.handleTodayConnectedSnapshot(day: day, tasks: tasks)
     }
   }
 
@@ -463,7 +458,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       hasPendingWrites: localTasks.isSaving || localTasks.isUndoing
         || localPresentation.hasPendingSubmissions || todayPresentation.hasPendingSubmission
         || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite
-        || completionLog.hasPendingWrite || focusAudio.hasPendingWrite,
+        || diaryLog.hasPendingWrite || focusAudio.hasPendingWrite,
       focusSessionActive: focusTimer.isRunning || focusAudio.blocksAutomaticInstall,
       clipJobActive: clips.snapshot.phase.isActive,
       toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting,
@@ -535,7 +530,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
             self.pages.showHome()
             self.showPopover(from: PopoverReopenIntent.Source(event: NSApp.currentEvent))
           },
-          clips: clips, todayBridge: todayBridge, completionLog: completionLog,
+          clips: clips, todayBridge: todayBridge, diaryLog: diaryLog,
           focusAudio: focusAudio
         ))
       settingsController?.onOpenChanged = { [weak self] isOpen in

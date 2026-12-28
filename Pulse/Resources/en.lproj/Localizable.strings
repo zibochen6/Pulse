@@ -700,8 +700,8 @@
 "Enable “Completed Task Review Log” in Settings → Tasks before archiving." = "Enable “Completed Task Review Log” in Settings → Tasks before archiving.";
 "Choose a review log folder in Settings → Tasks before archiving." = "Choose a review log folder in Settings → Tasks before archiving.";
 "Archive done" = "Archive done";
-"Archive %lld completed task to the review log (undoable)" = "Archive %lld completed task to the review log (undoable)";
-"Archive %lld completed tasks to the review log (undoable)" = "Archive %lld completed tasks to the review log (undoable)";
+"Archive %lld completed task to the daily note (undoable)" = "Archive %lld completed task to the daily note (undoable)";
+"Archive %lld completed tasks to the daily note (undoable)" = "Archive %lld completed tasks to the daily note (undoable)";
 "Archive %lld completed task (keeping %lld daily repeating)" = "Archive %lld completed task (keeping %lld daily repeating)";
 "Archive %lld completed tasks (keeping %lld daily repeating)" = "Archive %lld completed tasks (keeping %lld daily repeating)";
 "Archived %lld task" = "Archived %lld task";
@@ -709,3 +709,15 @@
 "Undo archive" = "Undo archive";
 "Restore %lld archived task from “%@” (%lld available)" = "Restore %lld archived task from “%@” (%lld available)";
 "Restore %lld archived tasks from “%@” (%lld available)" = "Restore %lld archived tasks from “%@” (%lld available)";
+
+"Pulse refused to write the daily note through a symbolic link." = "Pulse refused to write the daily note through a symbolic link.";
+"Pulse could not save the daily note. Check folder access." = "Pulse could not save the daily note. Check folder access.";
+"Pulse could not verify the saved daily note." = "Pulse could not verify the saved daily note.";
+"Enter a relative .md path using {YYYY}, {MM}, or {DD} placeholders." = "Enter a relative .md path using {YYYY}, {MM}, or {DD} placeholders.";
+"Enable “Daily Note Completion Sync” in Settings → Tasks before archiving." = "Enable “Daily Note Completion Sync” in Settings → Tasks before archiving.";
+"Connect an Obsidian vault in Settings → Tasks before archiving." = "Connect an Obsidian vault in Settings → Tasks before archiving.";
+"Daily Note Completion Sync" = "Daily Note Completion Sync";
+"Completed tasks from all lists are written to that day’s diary as - ✅ ~~task~~ `HH:mm`. Unchecking removes the entry automatically; deleting or archiving keeps the history." = "Completed tasks from all lists are written to that day’s diary as - ✅ ~~task~~ `HH:mm`. Unchecking removes the entry automatically; deleting or archiving keeps the history.";
+"Sync completed tasks to daily note" = "Sync completed tasks to daily note";
+"Today’s target: %@" = "Today’s target: %@";
+"Reset default" = "Reset default";

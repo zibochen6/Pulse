@@ -263,61 +263,26 @@ actor TaskCompletionLogStore {
   }
 
   private func readTextIfPresent(_ url: URL) throws -> String? {
-    guard let data = try readDataIfPresent(url) else { return nil }
-    return String(decoding: data, as: UTF8.self)
+    try mapIO { try TaskMarkdownFileIO.readTextIfPresent(url) }
   }
 
   private func readDataIfPresent(_ url: URL) throws -> Data? {
-    try verifyRegularOrMissing(url)
-    do {
-      return try Data(contentsOf: url)
-    } catch {
-      let nsError = error as NSError
-      if nsError.domain == NSCocoaErrorDomain,
-        nsError.code == NSFileReadNoSuchFileError || nsError.code == NSFileNoSuchFileError
-      {
-        return nil
-      }
-      throw TaskCompletionLogError.writeFailed
-    }
+    try mapIO { try TaskMarkdownFileIO.readDataIfPresent(url) }
   }
 
   private func writeVerified(_ data: Data, to url: URL, creatingDirectory directory: URL) throws {
-    try verifyDirectoryOrMissing(directory)
-    try verifyRegularOrMissing(url)
+    try mapIO { try TaskMarkdownFileIO.writeVerified(data, to: url, creatingDirectory: directory) }
+  }
+
+  private func mapIO<T>(_ operation: () throws -> T) throws -> T {
     do {
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      try verifyDirectoryOrMissing(directory)
-      try data.write(to: url, options: .atomic)
-    } catch let error as TaskCompletionLogError {
-      throw error
-    } catch {
-      throw TaskCompletionLogError.writeFailed
-    }
-    guard let reread = try? Data(contentsOf: url), reread == data else {
-      throw TaskCompletionLogError.verificationFailed
-    }
-  }
-
-  private func verifyRegularOrMissing(_ url: URL) throws {
-    var info = stat()
-    guard lstat(url.path, &info) == 0 else {
-      if errno == ENOENT { return }
-      throw TaskCompletionLogError.writeFailed
-    }
-    guard info.st_mode & S_IFMT == S_IFREG else {
-      throw TaskCompletionLogError.symlinkRejected
-    }
-  }
-
-  private func verifyDirectoryOrMissing(_ url: URL) throws {
-    var info = stat()
-    guard lstat(url.path, &info) == 0 else {
-      if errno == ENOENT { return }
-      throw TaskCompletionLogError.writeFailed
-    }
-    guard info.st_mode & S_IFMT == S_IFDIR else {
-      throw TaskCompletionLogError.symlinkRejected
+      return try operation()
+    } catch let failure as TaskMarkdownFileIO.Failure {
+      switch failure {
+      case .symlinkRejected: throw TaskCompletionLogError.symlinkRejected
+      case .writeFailed: throw TaskCompletionLogError.writeFailed
+      case .verificationFailed: throw TaskCompletionLogError.verificationFailed
+      }
     }
   }
 }

@@ -107,13 +107,14 @@ through ambiguous write/verification failure.
   replace the full document or overwrite unrelated later changes.
 - One-click **Archive done** applies to local lists only (never paired Today
   Tasks). It selects completed non-repeating tasks, flushes any missing entries
-  idempotently to `YYYY-MM.md` via `TaskCompletionLogStore.ensureLogged`
-  (preserving existing completion dates/times, failing closed if logging is
-  disabled or unconfigured), then removes them atomically in one
-  `.archiveCompletedTasks` transaction that re-filters `completed &&
-  !repeatsDaily` against the latest disk reread. `.restoreArchivedTasks`
-  validates all targets before inserting (all-or-nothing) and falls back to
-  default Todo if the original tag no longer exists.
+  idempotently to the completion day's daily note via
+  `TaskDiaryLogStore.ensureLogged` (preserving existing completion dates/times,
+  failing closed if daily note sync is disabled or no vault is connected), then
+  removes them atomically in one `.archiveCompletedTasks` transaction that
+  re-filters `completed && !repeatsDaily` against the latest disk reread.
+  `.restoreArchivedTasks` validates all targets before inserting
+  (all-or-nothing) and falls back to default Todo if the original tag no longer
+  exists.
 - Group deletion and restoration retain recovery information across ambiguous
   write/verification failures. Reconcile actual disk state before registering
   history; do not lose or duplicate a group receipt on retry. Older single-task

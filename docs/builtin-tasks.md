@@ -69,9 +69,10 @@ there is no account, import, source selector, database or network sync.
 - **Undo** restores the latest task, archived batch or list deletion. A list
   counts as one operation and restores its tag, every task, identities,
   completion/repeat data and relative positions. One-click **Archive done** in
-  a local list header flushes completed non-repeating tasks to the monthly
-  Markdown review log (`YYYY-MM.md`, keeping existing timestamps) before
-  removing them atomically as a single undoable operation. Daily repeating
+  a local list header flushes completed non-repeating tasks to the completion
+  day's Obsidian daily note (default `Daily/{YYYY}/{YYYY-MM}.md`, as
+  `- ✅ ~~task~~ \`HH:mm\``, keeping existing timestamps) before removing them
+  atomically as a single undoable operation. Daily repeating
   tasks stay in the list so they continue resetting. If the review log is
   disabled or has no folder selected, archiving stops and asks you to configure
   Settings → Tasks without deleting tasks. The controller retains at most 20

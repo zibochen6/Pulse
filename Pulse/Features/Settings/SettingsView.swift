@@ -24,7 +24,7 @@ struct SettingsView: View {
   var onTaskEditingChanged: (Bool) -> Void
   var clips: ClipController?
   var todayBridge: TodayTaskBridge?
-  var completionLog: TaskCompletionLogController?
+  var diaryLog: TaskDiaryLogController?
   private let focusAudio: FocusAudioController
   @StateObject private var editing = PulseEditingRegistry()
 
@@ -43,7 +43,7 @@ struct SettingsView: View {
     onRestartRequested: @escaping () -> Void = {},
     onReturnToDraft: @escaping () -> Void = {},
     clips: ClipController? = nil, todayBridge: TodayTaskBridge? = nil,
-    completionLog: TaskCompletionLogController? = nil,
+    diaryLog: TaskDiaryLogController? = nil,
     focusAudio: FocusAudioController? = nil
   ) {
     self.config = config
@@ -66,7 +66,7 @@ struct SettingsView: View {
     self.onReturnToDraft = onReturnToDraft
     self.clips = clips
     self.todayBridge = todayBridge
-    self.completionLog = completionLog
+    self.diaryLog = diaryLog
     self.focusAudio = focusAudio ?? FocusAudioController(config: config, live: false)
   }
 
@@ -404,12 +404,12 @@ struct SettingsView: View {
     if let todayBridge {
       ScrollView {
         TodayTasksSettings(
-          bridge: todayBridge, completionLog: completionLog, localSettings: localTagSettings)
+          bridge: todayBridge, diaryLog: diaryLog, localSettings: localTagSettings)
       }
-    } else if let completionLog {
+    } else if let diaryLog {
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
-          TaskCompletionLogSettingsCard(controller: completionLog, vaultConnected: false)
+          TaskDiaryLogSettingsCard(controller: diaryLog, vaultConnected: false)
           localTagSettings
         }
       }
@@ -422,7 +422,7 @@ struct SettingsView: View {
     LocalTagSettingsView(
       controller: localTasks, presentation: localPresentation,
       isTodayPaired: todayBridge?.isEnabled == true,
-      embedsOwnScrollView: todayBridge == nil && completionLog == nil,
+      embedsOwnScrollView: todayBridge == nil && diaryLog == nil,
       onEditingChanged: { editing.set(source: "tagEditor", editing: $0) },
       onReturnToDraft: onReturnToDraft)
   }
@@ -552,7 +552,7 @@ private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) ->
 @MainActor
 private struct TodayTasksSettings: View {
   @ObservedObject var bridge: TodayTaskBridge
-  var completionLog: TaskCompletionLogController?
+  var diaryLog: TaskDiaryLogController?
   let localSettings: LocalTagSettingsView
   @State private var busy = false
   @State private var errorMessage: String?
@@ -560,9 +560,8 @@ private struct TodayTasksSettings: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       settingsCard { connectionSettings }
-      if let completionLog {
-        TaskCompletionLogSettingsCard(
-          controller: completionLog, vaultConnected: bridge.isEnabled)
+      if let diaryLog {
+        TaskDiaryLogSettingsCard(controller: diaryLog, vaultConnected: bridge.isEnabled)
       }
       localSettings
     }
@@ -659,21 +658,21 @@ private struct TodayTasksSettings: View {
 }
 
 @MainActor
-private struct TaskCompletionLogSettingsCard: View {
-  @ObservedObject var controller: TaskCompletionLogController
+private struct TaskDiaryLogSettingsCard: View {
+  @ObservedObject var controller: TaskDiaryLogController
   let vaultConnected: Bool
-  @State private var subpathDraft = ""
+  @State private var templateDraft = ""
 
   var body: some View {
     settingsCard {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .center, spacing: 12) {
           VStack(alignment: .leading, spacing: 3) {
-            Label("Completed Task Review Log", systemImage: "doc.text")
+            Label("Daily Note Completion Sync", systemImage: "checkmark.circle")
               .font(.system(size: PulseDesignTokens.label, weight: .semibold))
               .foregroundStyle(.primary)
             Text(
-              "Completed tasks are archived monthly (YYYY-MM.md). Unchecking removes the entry automatically; deleting a completed task keeps the history."
+              "Completed tasks from all lists are written to that day’s diary as - ✅ ~~task~~ `HH:mm`. Unchecking removes the entry automatically; deleting or archiving keeps the history."
             )
             .font(.system(size: PulseDesignTokens.caption))
             .foregroundStyle(.secondary)
@@ -681,94 +680,74 @@ private struct TaskCompletionLogSettingsCard: View {
           }
           Spacer(minLength: 8)
           Toggle(
-            "Record completed tasks to Markdown",
+            "Sync completed tasks to daily note",
             isOn: Binding(get: { controller.isEnabled }, set: { controller.setEnabled($0) })
           )
           .labelsHidden()
           .toggleStyle(.switch)
-          .accessibilityIdentifier("taskCompletionLogToggle")
+          .accessibilityIdentifier("taskDiaryLogToggle")
         }
         Divider()
         VStack(alignment: .leading, spacing: 8) {
-          if let directory = controller.effectiveDirectoryURL {
-            Text(directory.path)
+          if vaultConnected {
+            let preview = controller.previewRelativePath()
+            Text(PulseLocalization.format("Today’s target: %@", preview))
               .font(.system(size: PulseDesignTokens.caption))
               .foregroundStyle(.secondary)
               .lineLimit(1)
               .truncationMode(.middle)
-              .help(directory.path)
-              .accessibilityIdentifier("taskCompletionLogFolderPath")
+              .help(controller.previewFileURL()?.path ?? preview)
+              .accessibilityIdentifier("taskDiaryLogPreviewPath")
           } else {
             Text("No knowledge base folder selected")
               .font(.system(size: PulseDesignTokens.caption))
               .foregroundStyle(.secondary)
-              .accessibilityIdentifier("taskCompletionLogFolderPath")
-          }
-          if controller.isUsingVaultDefault {
-            HStack(spacing: 8) {
-              TextField(
-                TaskCompletionLogController.defaultRelativeSubpath, text: $subpathDraft
-              )
-              .textFieldStyle(.roundedBorder)
-              .font(.system(size: PulseDesignTokens.caption))
-              .onSubmit { _ = controller.setRelativeSubpath(subpathDraft) }
-              .accessibilityIdentifier("taskCompletionLogSubpathField")
-              Button("Save") { _ = controller.setRelativeSubpath(subpathDraft) }
-                .buttonStyle(PulseActionButtonStyle())
-                .disabled(subpathDraft == controller.relativeSubpath)
-            }
+              .accessibilityIdentifier("taskDiaryLogPreviewPath")
           }
           HStack(spacing: 8) {
-            Button("Choose folder…", action: chooseFolder)
+            TextField(TaskDiaryLogController.defaultPathTemplate, text: $templateDraft)
+              .textFieldStyle(.roundedBorder)
+              .font(.system(size: PulseDesignTokens.caption))
+              .onSubmit { _ = controller.setPathTemplate(templateDraft) }
+              .accessibilityIdentifier("taskDiaryLogTemplateField")
+            Button("Save") { _ = controller.setPathTemplate(templateDraft) }
               .buttonStyle(PulseActionButtonStyle())
-              .accessibilityIdentifier("chooseTaskCompletionLogFolder")
-            if controller.customFolderURL != nil && vaultConnected {
-              Button("Use vault default") {
-                controller.resetToVaultDefault()
-                subpathDraft = controller.relativeSubpath
+              .disabled(templateDraft == controller.pathTemplate)
+              .accessibilityIdentifier("saveTaskDiaryLogTemplate")
+          }
+          HStack(spacing: 8) {
+            if controller.pathTemplate != TaskDiaryLogController.defaultPathTemplate {
+              Button("Reset default") {
+                controller.resetPathTemplate()
+                templateDraft = controller.pathTemplate
               }
               .buttonStyle(PulseActionButtonStyle())
-              .accessibilityIdentifier("resetTaskCompletionLogFolder")
+              .accessibilityIdentifier("resetTaskDiaryLogTemplate")
             }
-            if let directory = controller.effectiveDirectoryURL {
+            if let fileURL = controller.previewFileURL() {
               Button("Show in Finder") {
-                try? FileManager.default.createDirectory(
-                  at: directory, withIntermediateDirectories: true)
-                NSWorkspace.shared.open(directory)
+                if FileManager.default.fileExists(atPath: fileURL.path) {
+                  NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                } else {
+                  let dir = fileURL.deletingLastPathComponent()
+                  try? FileManager.default.createDirectory(
+                    at: dir, withIntermediateDirectories: true)
+                  NSWorkspace.shared.open(dir)
+                }
               }
               .buttonStyle(PulseActionButtonStyle())
-              .accessibilityIdentifier("revealTaskCompletionLogFolder")
+              .accessibilityIdentifier("revealTaskDiaryLogFile")
             }
           }
         }
         if let error = controller.lastError {
-          PulseErrorBanner(message: error, accessibilityIdentifier: "taskCompletionLogError") {
+          PulseErrorBanner(message: error, accessibilityIdentifier: "taskDiaryLogError") {
             Button("Dismiss") { controller.dismissError() }
           }
         }
       }
     }
-    .onAppear { subpathDraft = controller.relativeSubpath }
-    .onChange(of: controller.relativeSubpath) { subpathDraft = $0 }
-  }
-
-  private func chooseFolder() {
-    let panel = NSOpenPanel()
-    panel.title = PulseLocalization.string("Choose review log folder")
-    panel.prompt = PulseLocalization.string("Select folder")
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.canCreateDirectories = true
-    panel.allowsMultipleSelection = false
-    if let current = controller.effectiveDirectoryURL { panel.directoryURL = current }
-    if let window = NSApp.keyWindow {
-      panel.beginSheetModal(for: window) { response in
-        if response == .OK, let url = panel.url { controller.setCustomFolder(url) }
-      }
-    } else {
-      panel.begin { response in
-        if response == .OK, let url = panel.url { controller.setCustomFolder(url) }
-      }
-    }
+    .onAppear { templateDraft = controller.pathTemplate }
+    .onChange(of: controller.pathTemplate) { templateDraft = $0 }
   }
 }

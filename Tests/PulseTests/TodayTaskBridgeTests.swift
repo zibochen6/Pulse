@@ -803,11 +803,11 @@ final class TodayTaskBridgeTests: XCTestCase {
       }
     }
 
-    // Also render Settings → Tasks with pairing, review log, and custom tag management.
+    // Also render Settings → Tasks with pairing, diary sync, and custom tag management.
     let config = AppConfig(defaults: defaults, loginItemService: TodayRenderLoginItems())
-    let logController = TaskCompletionLogController(
+    let diaryLog = TaskDiaryLogController(
       defaults: defaults,
-      store: TaskCompletionLogStore(indexURL: fixture.directory.appendingPathComponent("idx.json")),
+      store: TaskDiaryLogStore(indexURL: fixture.directory.appendingPathComponent("diary-idx.json")),
       vaultURLProvider: { vault.url })
     let settings = SettingsView(
       config: config,
@@ -816,7 +816,7 @@ final class TodayTaskBridgeTests: XCTestCase {
       localTasks: localTasks, updates: makeInactiveUpdateController(defaults: defaults),
       destination: .tasks,
       onDeepSeekCredentialsChanged: {}, onVIPCredentialsChanged: {}, onQuit: {},
-      localPresentation: localPresentation, todayBridge: bridge, completionLog: logController)
+      localPresentation: localPresentation, todayBridge: bridge, diaryLog: diaryLog)
     let settingsSize = NSSize(width: 720, height: 560)
     let settingsHost = NSHostingView(
       rootView: settings.environment(\.locale, Locale(identifier: "zh-Hans")))
