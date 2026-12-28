@@ -18,11 +18,7 @@
 		0ED396850FE126A0D67AE1D7 /* FocusAudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9E727E5F5D4C2F7A14ACD7 /* FocusAudioStore.swift */; };
 		1032D7E2BC7C7D2B7F30890A /* PulseApplicationMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441866DB43F7C8459D8A210B /* PulseApplicationMenuTests.swift */; };
 		134DCADDAF78F57AA557990B /* TaskCompletionLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC40D65A5FB60B9CFA9B42C8 /* TaskCompletionLogStore.swift */; };
-		A1B2C3D4E5F6000100000001 /* TaskDiaryLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000001 /* TaskDiaryLog.swift */; };
-		A1B2C3D4E5F6000100000002 /* TaskDiaryLogController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000002 /* TaskDiaryLogController.swift */; };
-		A1B2C3D4E5F6000100000003 /* TaskDiaryLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000003 /* TaskDiaryLogStore.swift */; };
-		A1B2C3D4E5F6000100000004 /* TaskMarkdownFileIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000004 /* TaskMarkdownFileIO.swift */; };
-		A1B2C3D4E5F6000100000005 /* TaskDiaryLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000005 /* TaskDiaryLogTests.swift */; };
+		1436309854CA747BFDD23A45 /* TaskDiaryLogController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A208241E316A147F8CF90D1F /* TaskDiaryLogController.swift */; };
 		166ED168C944009DA1A31834 /* PulseFocusEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6FE7FC418EBBA7521EEB4C /* PulseFocusEffect.swift */; };
 		166F285A6C624D1B01FE7593 /* ResourceNative.c in Sources */ = {isa = PBXBuildFile; fileRef = 28529F9DF8CE67D0C7A0FF76 /* ResourceNative.c */; };
 		185E10BFB9D8C0EE3F0AA525 /* TaskCompletionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 429E625A34EC7AC21DCA64F6 /* TaskCompletionLog.swift */; };
@@ -62,8 +58,10 @@
 		474F5FF4D4AC4B2C45B0F62F /* ClipViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BDCC5680980D12013A5228D /* ClipViews.swift */; };
 		4A3779C2CB4D487729AB784A /* CodexAppServerTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C278C9EFD158EEE6E7C50B92 /* CodexAppServerTransport.swift */; };
 		4C3DFC3718B36E11A8A6EA6E /* APIKeyConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0210F151F1BAE5E7BC8820 /* APIKeyConfiguration.swift */; };
+		51D287A14BE3161F6EA8B891 /* TaskMarkdownFileIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B584414B2F49081E8E5BD38 /* TaskMarkdownFileIO.swift */; };
 		53EF7782756AC88563DDA5BE /* ResourceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19BC45E61187027DED47001 /* ResourceController.swift */; };
 		540DDA415409CFB556A69310 /* UpdateFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116943C50D7C3B25DB42B845 /* UpdateFeed.swift */; };
+		5A7F8AFE608C76B1AD8C1CA4 /* TaskDiaryLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57B24BEA2C51A504BE2BEA12 /* TaskDiaryLog.swift */; };
 		5BCE7FD554FFCABD26130A61 /* ResourceMonitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F4C15EED3C235CAE44F305 /* ResourceMonitorView.swift */; };
 		5F1C5E7637A280AB4C87DDCB /* FocusAudioControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792E4228B4A35651F80153C5 /* FocusAudioControllerTests.swift */; };
 		6116F768A78F36250C2AC8C1 /* AIStatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713E8909A7BD912071712C5E /* AIStatusSummary.swift */; };
@@ -75,6 +73,7 @@
 		66CAE67A523CE15785F80E19 /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F164972943AB9CCA0C495A /* SecretStore.swift */; };
 		689BF2E0AFB509B5A4B9F538 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 58D95A394BF5E8B1DA047F7A /* InfoPlist.strings */; };
 		68FA78572F380260FE065046 /* LocalTaskControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAA059DD49514947DEAEB889 /* LocalTaskControllerTests.swift */; };
+		6A38D39D322DB057957404BE /* TaskDiaryLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C06FE151B488A04C2EF9B04 /* TaskDiaryLogTests.swift */; };
 		6A44D1603157C4741CA30EEB /* clip_worker.py in Resources */ = {isa = PBXBuildFile; fileRef = 32C45FE5BD17B67C6F79BD1F /* clip_worker.py */; };
 		6B67064351FB8C183CC7E960 /* VideoToGifController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AA5D615307FCC4BE538748 /* VideoToGifController.swift */; };
 		6BB6BF529BA3E006464A3D04 /* PulseSharedControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E755A038311E5C9CCE10662 /* PulseSharedControls.swift */; };
@@ -150,6 +149,7 @@
 		C50F59AEDCE8E1F95D2EC428 /* PulseAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A965B055E0C77604352A1B2 /* PulseAppDelegate.swift */; };
 		C5D93053CF6CF9C2F860D56A /* DeepSeekStatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F8F59654EFDBD6A6BC4CD8 /* DeepSeekStatusSummary.swift */; };
 		C76F41A89EE4860FCCCEE76D /* LocalTagReorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 402C0DD8A31339CF72B6E6E2 /* LocalTagReorderTests.swift */; };
+		C8F6C2DA53029AF1916E1AE1 /* TaskDiaryLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F544F9B8B7FA331FEA95CA79 /* TaskDiaryLogStore.swift */; };
 		CE4431F0F7E5CDC36DC5629C /* RecordingAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F7E8EFCA05348156FD2878 /* RecordingAudio.swift */; };
 		CFD82BA1AEB66FA9066893BF /* PulseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153DC5FDEEF24F1F8E9BB5AA /* PulseLocalizationTests.swift */; };
 		CFF3225AE0E63A69173B4F21 /* ResourceAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11479CDE84CD4539630F582 /* ResourceAlerts.swift */; };
@@ -265,6 +265,7 @@
 		545ADFD384E19FA942B5BFE3 /* VideoToGifConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToGifConverter.swift; sourceTree = "<group>"; };
 		5763D22FF29A87447FD82E62 /* UsageController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageController.swift; sourceTree = "<group>"; };
 		57770AE0EDD43E07DF2332AA /* NetworkStatusController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkStatusController.swift; sourceTree = "<group>"; };
+		57B24BEA2C51A504BE2BEA12 /* TaskDiaryLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLog.swift; sourceTree = "<group>"; };
 		5823C23B8E4F0D4F7DA8E7A9 /* VIPConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPConfiguration.swift; sourceTree = "<group>"; };
 		58895A64BA6AC203476B00B4 /* QuickCopyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyView.swift; sourceTree = "<group>"; };
 		59A1F525980998A134C839A3 /* RecordingDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingDestination.swift; sourceTree = "<group>"; };
@@ -281,6 +282,7 @@
 		67AD46A2CA4A89AA034C5B7D /* PopoverInteractionHolds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverInteractionHolds.swift; sourceTree = "<group>"; };
 		68A18956B27ACC01716A4841 /* DeepSeekProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekProvider.swift; sourceTree = "<group>"; };
 		6AC46F64A6A6D8D818AA217D /* AntigravityUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityUsageTests.swift; sourceTree = "<group>"; };
+		6B584414B2F49081E8E5BD38 /* TaskMarkdownFileIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskMarkdownFileIO.swift; sourceTree = "<group>"; };
 		6CBA39302CF835124B8AEF19 /* PulseMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseMain.swift; sourceTree = "<group>"; };
 		6CDEEA43A307EB361306B3A8 /* PulseDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseDesignTokens.swift; sourceTree = "<group>"; };
 		6DABEDC71331A3E3A87AF7DE /* FocusAudioStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAudioStoreTests.swift; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 		84E9A7F3F6DE36F13930B307 /* VIPProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPProvider.swift; sourceTree = "<group>"; };
 		8640378DE0FFF05DEF0B1830 /* AntigravityProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityProvider.swift; sourceTree = "<group>"; };
 		897153B014D1F008045AEE01 /* ScreenRecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecordingTests.swift; sourceTree = "<group>"; };
+		8C06FE151B488A04C2EF9B04 /* TaskDiaryLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogTests.swift; sourceTree = "<group>"; };
 		8CCC4AB55AC66A81D650793E /* PulseNetwork.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PulseNetwork.h; sourceTree = "<group>"; };
 		8D549FC743240543EAF1AF1D /* CodexUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexUsageTests.swift; sourceTree = "<group>"; };
 		8E755A038311E5C9CCE10662 /* PulseSharedControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseSharedControls.swift; sourceTree = "<group>"; };
@@ -316,6 +319,7 @@
 		A0063D2115331F2C18385FB9 /* RecordingPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPanelController.swift; sourceTree = "<group>"; };
 		A0C27BE4EAA60B5BC164CDC3 /* ResourceNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceNetwork.swift; sourceTree = "<group>"; };
 		A1BC9AABA9A14CC38138D7D7 /* ResourceRankingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceRankingView.swift; sourceTree = "<group>"; };
+		A208241E316A147F8CF90D1F /* TaskDiaryLogController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogController.swift; sourceTree = "<group>"; };
 		A36F2B53472303A51CADA1EF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A4D3B10002AC4D6C42BE2340 /* PopoverInteractionHoldsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverInteractionHoldsTests.swift; sourceTree = "<group>"; };
 		A818127E063761C5FB9B9643 /* RouteMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMonitor.swift; sourceTree = "<group>"; };
@@ -372,16 +376,12 @@
 		EBF7B25E0B5115818480C267 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		EC14E8DBC017AB6C58E1A6C3 /* NetworkStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkStatusView.swift; sourceTree = "<group>"; };
 		EC40D65A5FB60B9CFA9B42C8 /* TaskCompletionLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCompletionLogStore.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000200000001 /* TaskDiaryLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLog.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000200000002 /* TaskDiaryLogController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogController.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000200000003 /* TaskDiaryLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogStore.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000200000004 /* TaskMarkdownFileIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskMarkdownFileIO.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000200000005 /* TaskDiaryLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogTests.swift; sourceTree = "<group>"; };
 		F0160CD6ADED9C28C8B7D6AA /* ClipControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipControllerTests.swift; sourceTree = "<group>"; };
 		F19BC45E61187027DED47001 /* ResourceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceController.swift; sourceTree = "<group>"; };
 		F2A0A8DFBF3B7B1C314D8AEB /* CodexColorIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = CodexColorIcon.png; sourceTree = "<group>"; };
 		F2ED10BB76D830438A0553D0 /* ResourceNative.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ResourceNative.h; sourceTree = "<group>"; };
 		F366B1EC394E8BAF586B12C6 /* UpdateShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateShell.swift; sourceTree = "<group>"; };
+		F544F9B8B7FA331FEA95CA79 /* TaskDiaryLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDiaryLogStore.swift; sourceTree = "<group>"; };
 		F69D4C870D63B26C2433BCB4 /* PopoverPageController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverPageController.swift; sourceTree = "<group>"; };
 		F6D8CE154204D50F7F604EA7 /* HomeViewRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewRenderingTests.swift; sourceTree = "<group>"; };
 		F6FCB7F49CE2E7A36595D5B3 /* LocalTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTasksView.swift; sourceTree = "<group>"; };
@@ -667,10 +667,10 @@
 				429E625A34EC7AC21DCA64F6 /* TaskCompletionLog.swift */,
 				95FDFBBD4482132631B30366 /* TaskCompletionLogController.swift */,
 				EC40D65A5FB60B9CFA9B42C8 /* TaskCompletionLogStore.swift */,
-				A1B2C3D4E5F6000200000001 /* TaskDiaryLog.swift */,
-				A1B2C3D4E5F6000200000002 /* TaskDiaryLogController.swift */,
-				A1B2C3D4E5F6000200000003 /* TaskDiaryLogStore.swift */,
-				A1B2C3D4E5F6000200000004 /* TaskMarkdownFileIO.swift */,
+				57B24BEA2C51A504BE2BEA12 /* TaskDiaryLog.swift */,
+				A208241E316A147F8CF90D1F /* TaskDiaryLogController.swift */,
+				F544F9B8B7FA331FEA95CA79 /* TaskDiaryLogStore.swift */,
+				6B584414B2F49081E8E5BD38 /* TaskMarkdownFileIO.swift */,
 			);
 			path = Log;
 			sourceTree = "<group>";
@@ -781,7 +781,7 @@
 				49A970410DB85998F9403AC1 /* SettingsLifecycleTests.swift */,
 				B18B860E348E399CC39811F5 /* TagBarLayoutTests.swift */,
 				B7405D0A798EAA5C1006935C /* TaskCompletionLogTests.swift */,
-				A1B2C3D4E5F6000200000005 /* TaskDiaryLogTests.swift */,
+				8C06FE151B488A04C2EF9B04 /* TaskDiaryLogTests.swift */,
 				2183F73D1A6CC040DEE34C42 /* TodayTaskBridgeTests.swift */,
 				7FB2580E83A7D3B433F7693D /* ToolboxTests.swift */,
 				00F87842B328919096FA9071 /* UIDemoExportTests.swift */,
@@ -946,7 +946,7 @@
 				3B4E066AD55AD0353A1AD998 /* SettingsLifecycleTests.swift in Sources */,
 				9FD6F0B4FAC12F4391AF57DE /* TagBarLayoutTests.swift in Sources */,
 				FE7190A14643E4FFE2912F79 /* TaskCompletionLogTests.swift in Sources */,
-				A1B2C3D4E5F6000100000005 /* TaskDiaryLogTests.swift in Sources */,
+				6A38D39D322DB057957404BE /* TaskDiaryLogTests.swift in Sources */,
 				EF8A1E2DB38AE4AB836058DA /* TodayTaskBridgeTests.swift in Sources */,
 				92D08A06E1F7DF467EBB2637 /* ToolboxTests.swift in Sources */,
 				EE1B0DCA56099BCB89433707 /* UIDemoExportTests.swift in Sources */,
@@ -1059,10 +1059,10 @@
 				185E10BFB9D8C0EE3F0AA525 /* TaskCompletionLog.swift in Sources */,
 				71DE286A53287230A620AD12 /* TaskCompletionLogController.swift in Sources */,
 				134DCADDAF78F57AA557990B /* TaskCompletionLogStore.swift in Sources */,
-				A1B2C3D4E5F6000100000001 /* TaskDiaryLog.swift in Sources */,
-				A1B2C3D4E5F6000100000002 /* TaskDiaryLogController.swift in Sources */,
-				A1B2C3D4E5F6000100000003 /* TaskDiaryLogStore.swift in Sources */,
-				A1B2C3D4E5F6000100000004 /* TaskMarkdownFileIO.swift in Sources */,
+				5A7F8AFE608C76B1AD8C1CA4 /* TaskDiaryLog.swift in Sources */,
+				1436309854CA747BFDD23A45 /* TaskDiaryLogController.swift in Sources */,
+				C8F6C2DA53029AF1916E1AE1 /* TaskDiaryLogStore.swift in Sources */,
+				51D287A14BE3161F6EA8B891 /* TaskMarkdownFileIO.swift in Sources */,
 				9251AF094DA284F032C17F7E /* TodayTaskBridge.swift in Sources */,
 				2E41EE9823D70EBA808DD645 /* TodayTaskBridgeProtocol.swift in Sources */,
 				6C36AAB1DD4A84F177FA72B9 /* TodayTaskBridgeStorage.swift in Sources */,
@@ -1207,7 +1207,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 55;
+				CURRENT_PROJECT_VERSION = 56;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pulse;
@@ -1218,7 +1218,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.51;
+				MARKETING_VERSION = 0.1.52;
 				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
@@ -1232,7 +1232,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 55;
+				CURRENT_PROJECT_VERSION = 56;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pulse;
@@ -1243,7 +1243,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.51;
+				MARKETING_VERSION = 0.1.52;
 				OTHER_LDFLAGS = "$(inherited) -lcurl";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.zibochen.Pulse;
 				SDKROOT = macosx;
