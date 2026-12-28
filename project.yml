@@ -35,8 +35,8 @@ targets:
         INFOPLIST_KEY_NSDownloadsFolderUsageDescription: "Find recordings to edit and save screen recordings here when you choose this folder."
         INFOPLIST_KEY_NSDesktopFolderUsageDescription: "Access your editing workspace and save recordings to the folder you choose."
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: 0.1.49
-        CURRENT_PROJECT_VERSION: 53
+        MARKETING_VERSION: 0.1.50
+        CURRENT_PROJECT_VERSION: 54
   PulseTests:
     type: bundle.unit-test
     platform: macOS
