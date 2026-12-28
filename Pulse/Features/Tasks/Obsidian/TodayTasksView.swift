@@ -696,23 +696,44 @@ struct TaskCardHeader: View {
   var leadingDotColor: Color? = nil
   let completed: Int
   let total: Int
+  var archiveAction: (() -> Void)? = nil
+  var archiveTitle: String = PulseLocalization.string("Archive done")
+  var archiveHelp: String? = nil
+  var archiveAccessibilityLabel: String? = nil
+  var archiveEnabled = true
+  var archiveBusy = false
 
   private var allDone: Bool { total > 0 && completed == total }
 
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 6) {
-        if let leadingDotColor {
-          Circle()
-            .fill(leadingDotColor)
-            .frame(width: 6, height: 6)
-            .accessibilityHidden(true)
+        HStack(spacing: 6) {
+          if let leadingDotColor {
+            Circle()
+              .fill(leadingDotColor)
+              .frame(width: 6, height: 6)
+              .accessibilityHidden(true)
+          }
+          Text(leadingLabel)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(PulseDesignTokens.muted)
+            .lineLimit(1)
         }
-        Text(leadingLabel)
-          .font(.system(size: 11.5, weight: .medium))
-          .foregroundStyle(PulseDesignTokens.muted)
-          .lineLimit(1)
-        Spacer(minLength: 8)
+        .accessibilityElement(children: .combine)
+        Spacer(minLength: 6)
+        if let archiveAction {
+          TaskHeaderArchiveButton(
+            title: archiveTitle,
+            emphasized: allDone,
+            isBusy: archiveBusy,
+            action: archiveAction
+          )
+          .disabled(!archiveEnabled || archiveBusy)
+          .help(archiveHelp ?? archiveTitle)
+          .accessibilityLabel(archiveAccessibilityLabel ?? archiveTitle)
+          .accessibilityIdentifier("archiveCompletedLocalTasksButton")
+        }
         HStack(spacing: 4) {
           Text("Completed")
           let progress = "\(completed)/\(total)"
@@ -720,14 +741,95 @@ struct TaskCardHeader: View {
         }
         .font(.system(size: 11.5, weight: allDone ? .semibold : .medium))
         .foregroundStyle(allDone ? PulseDesignTokens.success : PulseDesignTokens.muted)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
       }
+      .frame(minHeight: 20)
       .padding(.horizontal, 4)
-      .accessibilityElement(children: .combine)
       Rectangle()
         .fill(PulseDesignTokens.border.opacity(0.55))
         .frame(height: 0.5)
         .padding(.top, 6)
         .padding(.bottom, 4)
+    }
+  }
+}
+
+private struct TaskHeaderArchiveButton: View {
+  let title: String
+  let emphasized: Bool
+  let isBusy: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 3.5) {
+        PulseBusyGlyph(isBusy: isBusy) {
+          Image(systemName: "archivebox")
+            .font(.system(size: 10, weight: .semibold))
+        }
+        .frame(width: 11, height: 11)
+        .accessibilityHidden(true)
+        Text(title)
+          .font(.system(size: 11, weight: .medium))
+          .lineLimit(1)
+      }
+      .fixedSize(horizontal: true, vertical: false)
+    }
+    .buttonStyle(TaskHeaderArchiveButtonStyle(emphasized: emphasized))
+  }
+}
+
+private struct TaskHeaderArchiveButtonStyle: ButtonStyle {
+  let emphasized: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    StyleBody(configuration: configuration, emphasized: emphasized)
+  }
+
+  private struct StyleBody: View {
+    let configuration: ButtonStyleConfiguration
+    let emphasized: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+    @FocusState private var focused: Bool
+
+    private var isPressed: Bool { isEnabled && configuration.isPressed }
+
+    private var fill: Color {
+      if emphasized {
+        if isPressed { return PulseDesignTokens.primaryActionPressed }
+        return isHovered && isEnabled
+          ? PulseDesignTokens.primaryActionHover : PulseDesignTokens.primaryActionFill
+      }
+      if isPressed { return PulseDesignTokens.accent.opacity(0.16) }
+      if isHovered && isEnabled { return PulseDesignTokens.accent.opacity(0.10) }
+      return PulseDesignTokens.secondarySurface
+    }
+
+    var body: some View {
+      configuration.label
+        .padding(.horizontal, 7)
+        .frame(height: 20)
+        .foregroundStyle(emphasized ? PulseDesignTokens.actionInk : PulseDesignTokens.ink)
+        .background {
+          Capsule()
+            .fill(fill)
+            .pulsePointerFeedback(isPressed: isPressed, isHovered: isHovered)
+        }
+        .overlay {
+          Capsule()
+            .strokeBorder(
+              emphasized ? .clear : PulseDesignTokens.border.opacity(0.8),
+              lineWidth: 0.6)
+        }
+        .contentShape(Capsule())
+        .opacity(isEnabled ? 1 : 0.45)
+        .pulseFocusAffordance(focused, shape: .capsule)
+        .focusable(true)
+        .focused($focused)
+        .pulseDisableSystemFocusRing()
+        .onHover { isHovered = $0 }
     }
   }
 }

@@ -66,10 +66,17 @@ there is no account, import, source selector, database or network sync.
 - Deleting from a row, its context menu or the editor removes the task without
   another confirmation. Row controls reserve their width so hovering does not
   shift text; keyboard users can reach the same action.
-- **Undo** restores the latest task or list deletion. A list counts as one
-  operation and restores its tag, every task, identities, completion/repeat
-  data and relative positions. The controller retains at most 20 operations
-  for the app session across tabs/pages/popover closure; there is no countdown.
+- **Undo** restores the latest task, archived batch or list deletion. A list
+  counts as one operation and restores its tag, every task, identities,
+  completion/repeat data and relative positions. One-click **Archive done** in
+  a local list header flushes completed non-repeating tasks to the monthly
+  Markdown review log (`YYYY-MM.md`, keeping existing timestamps) before
+  removing them atomically as a single undoable operation. Daily repeating
+  tasks stay in the list so they continue resetting. If the review log is
+  disabled or has no folder selected, archiving stops and asks you to configure
+  Settings → Tasks without deleting tasks. The controller retains at most 20
+  operations for the app session across tabs/pages/popover closure; there is no
+  countdown.
   Quit clears this in-memory history. Undo is available on Home and in the tag
   manager, including Settings. Restoring a separately deleted single task whose
   tag no longer exists falls back to **Todo**. Restoration merges only the

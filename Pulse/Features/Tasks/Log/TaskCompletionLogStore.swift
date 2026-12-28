@@ -5,6 +5,8 @@ enum TaskCompletionLogError: LocalizedError, Equatable {
   case symlinkRejected
   case writeFailed
   case verificationFailed
+  case loggingDisabled
+  case folderNotConfigured
 
   var errorDescription: String? {
     switch self {
@@ -15,6 +17,12 @@ enum TaskCompletionLogError: LocalizedError, Equatable {
       PulseLocalization.string("Pulse could not save the task review log. Check folder access.")
     case .verificationFailed:
       PulseLocalization.string("Pulse could not verify the saved task review log.")
+    case .loggingDisabled:
+      PulseLocalization.string(
+        "Enable “Completed Task Review Log” in Settings → Tasks before archiving.")
+    case .folderNotConfigured:
+      PulseLocalization.string(
+        "Choose a review log folder in Settings → Tasks before archiving.")
     }
   }
 }
@@ -32,6 +40,64 @@ actor TaskCompletionLogStore {
 
   init(indexURL: URL = TaskCompletionLogStore.defaultIndexURL) {
     self.indexURL = indexURL
+  }
+
+  /// Ensures each entry exists in its monthly review file without rewriting
+  /// entries that are already present (preserving original completion day/time).
+  func ensureLogged(_ entries: [TaskCompletionLogEntry], in directory: URL) throws {
+    guard !entries.isEmpty else { return }
+    var index = try loadIndex()
+    var indexDirty = false
+    var markdownByMonth: [String: String?] = [:]
+    var dirtyMonths = Set<String>()
+
+    for entry in entries {
+      let existingRecord = index.entries[entry.key]
+      let targetMonth = existingRecord.map { String($0.day.prefix(7)) } ?? entry.month
+      let current: String?
+      if let cached = markdownByMonth[targetMonth] {
+        current = cached
+      } else {
+        let loaded = try readTextIfPresent(monthFileURL(month: targetMonth, in: directory))
+        markdownByMonth[targetMonth] = loaded
+        current = loaded
+      }
+
+      let marker = TaskCompletionLogMarkdown.marker(for: entry.key)
+      if existingRecord != nil, let current, current.contains(marker) {
+        continue
+      }
+
+      let effectiveEntry =
+        existingRecord.map {
+          TaskCompletionLogEntry(
+            key: entry.key, day: $0.day, time: entry.time, groupName: entry.groupName,
+            title: entry.title)
+        } ?? entry
+      let updated = TaskCompletionLogMarkdown.upsert(
+        effectiveEntry, in: current, month: targetMonth)
+      if updated != current {
+        markdownByMonth[targetMonth] = updated
+        dirtyMonths.insert(targetMonth)
+      }
+      let nextRecord = TaskCompletionLogIndexRecord(
+        day: effectiveEntry.day, groupName: effectiveEntry.groupName, title: effectiveEntry.title)
+      if existingRecord != nextRecord {
+        index.entries[entry.key] = nextRecord
+        indexDirty = true
+      }
+    }
+
+    for month in dirtyMonths.sorted() {
+      if let content = markdownByMonth[month] ?? nil {
+        try writeVerified(
+          Data(content.utf8), to: monthFileURL(month: month, in: directory),
+          creatingDirectory: directory)
+      }
+    }
+    if indexDirty {
+      try saveIndex(index)
+    }
   }
 
   func record(_ entry: TaskCompletionLogEntry, in directory: URL) throws {

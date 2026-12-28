@@ -21,7 +21,7 @@ final class TaskCompletionLogController: ObservableObject {
   private let store: TaskCompletionLogStore
   private let vaultURLProvider: @MainActor () -> URL?
   private let now: @Sendable () -> Date
-  private var tailTask: Task<Void, Never>?
+  private var tailTask: Task<Error?, Never>?
   private var activeOperations = 0
 
   init(
@@ -164,9 +164,41 @@ final class TaskCompletionLogController: ObservableObject {
     }
   }
 
+  /// Flushes any completed non-repeating tasks that are missing from the review
+  /// log, waiting behind queued writes so existing completion timestamps survive.
+  func ensureBatchLogged(_ items: [(task: LocalTask, groupName: String, completedAt: Date)])
+    async throws
+  {
+    guard isEnabled else {
+      let error = TaskCompletionLogError.loggingDisabled
+      lastError = error.localizedDescription
+      throw error
+    }
+    guard let directory = effectiveDirectoryURL else {
+      let error = TaskCompletionLogError.folderNotConfigured
+      lastError = error.localizedDescription
+      throw error
+    }
+    guard !items.isEmpty else { return }
+    let entries = items.map { item in
+      let day = TodayBridgeStorage.dayKey(for: item.completedAt)
+      return TaskCompletionLogEntry(
+        key: TaskCompletionLogEntryKey.local(taskID: item.task.id),
+        day: day,
+        time: TaskCompletionLogEntry.timeString(for: item.completedAt),
+        groupName: item.groupName,
+        title: item.task.text)
+    }
+    if let error = await schedule({ [store] in
+      try await store.ensureLogged(entries, in: directory)
+    }).value {
+      throw error
+    }
+  }
+
   func waitForIdle() async {
     while let task = tailTask {
-      await task.value
+      _ = await task.value
       if activeOperations == 0 { return }
     }
   }
@@ -182,23 +214,34 @@ final class TaskCompletionLogController: ObservableObject {
   }
 
   private func enqueue(_ operation: @escaping @Sendable () async throws -> Void) {
+    _ = schedule(operation)
+  }
+
+  @discardableResult
+  private func schedule(_ operation: @escaping @Sendable () async throws -> Void)
+    -> Task<Error?, Never>
+  {
     let previous = tailTask
     activeOperations += 1
     if !hasPendingWrite { hasPendingWrite = true }
-    let job = Task { @MainActor [weak self] in
-      if let previous { await previous.value }
+    let job = Task<Error?, Never> { @MainActor [weak self] in
+      if let previous { _ = await previous.value }
+      var failure: Error?
       do {
         try await operation()
       } catch {
+        failure = error
         self?.lastError = error.localizedDescription
       }
-      guard let self else { return }
+      guard let self else { return failure }
       self.activeOperations -= 1
       if self.activeOperations == 0 {
         self.hasPendingWrite = false
         self.tailTask = nil
       }
+      return failure
     }
     tailTask = job
+    return job
   }
 }

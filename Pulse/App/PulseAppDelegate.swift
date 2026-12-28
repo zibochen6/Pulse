@@ -431,6 +431,10 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     localTasks.onTagRenamed = { [weak self] tagID, newName, tasks in
       self?.completionLog.handleLocalTagRenamed(tagID: tagID, newName: newName, tasks: tasks)
     }
+    localTasks.onArchiveTasks = { [weak self] items in
+      guard let self else { return }
+      try await self.completionLog.ensureBatchLogged(items)
+    }
     todayBridge.onTaskCompletionChanged = { [weak self] task, day, completed, date in
       self?.completionLog.handleTodayCompletion(
         task: task, day: day, completed: completed, at: date)

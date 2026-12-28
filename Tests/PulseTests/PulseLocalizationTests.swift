@@ -113,6 +113,22 @@ final class PulseLocalizationTests: XCTestCase {
     }
   }
 
+  func testArchiveCompletedCopyMatchesInBothLanguages() throws {
+    let chinese = try localizedBundle("zh-Hans")
+    XCTAssertEqual(PulseLocalization.string("Archive done", bundle: chinese), "归档已完成")
+    XCTAssertEqual(PulseLocalization.string("Undo archive", bundle: chinese), "撤销归档")
+    XCTAssertEqual(
+      PulseLocalization.format("Archived %lld tasks", 4, bundle: chinese), "已归档 4 项")
+    XCTAssertEqual(
+      PulseLocalization.format(
+        "Archive %lld completed tasks (keeping %lld daily repeating)", 3, 1, bundle: chinese),
+      "归档已完成的 3 项到复盘记录（保留 1 项每日重复）")
+    XCTAssertEqual(
+      PulseLocalization.format(
+        "Restore %lld archived tasks from “%@” (%lld available)", 4, "工作", 2, bundle: chinese),
+      "恢复已归档的 4 项（来自“工作”，共 2 条可撤销）")
+  }
+
   private func localizedBundle(_ language: String) throws -> Bundle {
     let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
     return try XCTUnwrap(Bundle(path: path))

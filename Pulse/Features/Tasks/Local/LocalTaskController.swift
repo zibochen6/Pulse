@@ -29,6 +29,7 @@ final class LocalTaskController: ObservableObject {
 
   @Published private(set) var deletionHistory: [LocalDeletionReceipt] = []
   @Published private(set) var isUndoing = false
+  @Published private(set) var isArchiving = false
   private var uncertainDeletions: [UUID: LocalDeletionReceipt] = [:]
   private var pendingCreationIDs = Set<UUID>()
 
@@ -36,6 +37,7 @@ final class LocalTaskController: ObservableObject {
   var onTaskCompletionChanged: ((LocalTask, Date?, String, Bool, Date) -> Void)?
   var onTaskUpdated: ((LocalTask, String) -> Void)?
   var onTagRenamed: ((UUID, String, [LocalTask]) -> Void)?
+  var onArchiveTasks: (([(task: LocalTask, groupName: String, completedAt: Date)]) async throws -> Void)?
   private var appliedObservation: ContinuousClock.Instant?
   private var activeSaves = 0
   private var issuedOperation = 0
@@ -135,6 +137,58 @@ final class LocalTaskController: ObservableObject {
     let confirmedDeleted = document?.tasks.contains(where: { $0.id == id }) == false
     if saved || confirmedDeleted { completionFailures.removeValue(forKey: id) }
     return saved || confirmedDeleted
+  }
+
+  /// Archives all completed, non-repeating tasks currently in `filter`. If an
+  /// archive log callback is installed, every entry must be verified there
+  /// before any task is removed from `tasks.json`.
+  func archiveCompleted(filter: LocalTaskFilter) async -> Bool {
+    let operation = nextOperation()
+    guard let document else {
+      updateError(
+        PulseLocalization.string(
+          "Reload your tasks before making changes. The saved file has not been changed."),
+        operation: operation)
+      return false
+    }
+    guard !isUndoing, !isArchiving else { return false }
+    let candidates = matching(document.tasks, filter: filter).filter {
+      $0.completed && !$0.repeatsDaily
+    }
+    guard !candidates.isEmpty else { return false }
+    let ids = Set(candidates.map(\.id))
+    guard ids.isDisjoint(with: pendingTaskIDs), ids.isDisjoint(with: pendingCreationIDs) else {
+      return false
+    }
+    isArchiving = true
+    pendingTaskIDs.formUnion(ids)
+    beginSaving()
+    defer {
+      pendingTaskIDs.subtract(ids)
+      isArchiving = false
+      endSaving()
+    }
+    let archivedAt = Date()
+    let listName = Self.listName(for: filter, in: document)
+    if let onArchiveTasks {
+      let payload = candidates.map { task in
+        (task: task, groupName: groupName(for: task), completedAt: archivedAt)
+      }
+      do {
+        try await onArchiveTasks(payload)
+      } catch {
+        updateError(message(for: error), operation: operation)
+        return false
+      }
+    }
+    let saved = await performMutation(
+      .archiveCompletedTasks(ids: ids, filter: filter, listName: listName), operation: operation)
+    let remainingIDs = Set(self.document?.tasks.map(\.id) ?? [])
+    let archivedIDs = ids.subtracting(remainingIDs)
+    if saved || !archivedIDs.isEmpty {
+      completionFailures = completionFailures.filter { !archivedIDs.contains($0.key) }
+    }
+    return saved || archivedIDs == ids
   }
 
   /// LIFO, app-session history. Failed restores retain their receipt for retry.
@@ -263,6 +317,15 @@ final class LocalTaskController: ObservableObject {
     return PulseLocalization.string("Todo")
   }
 
+  private static func listName(for filter: LocalTaskFilter, in document: LocalTaskDocument)
+    -> String
+  {
+    if case .tag(let id) = filter, let tag = document.tags.first(where: { $0.id == id }) {
+      return tag.name
+    }
+    return PulseLocalization.string("Todo")
+  }
+
   private func matching(_ tasks: [LocalTask], filter: LocalTaskFilter) -> [LocalTask] {
     switch filter {
     case .all: return tasks
@@ -306,6 +369,8 @@ final class LocalTaskController: ObservableObject {
         retainUncertainDeletion(.task(deletion.receipt))
       } else if let deletion = error as? LocalTagDeletionError {
         retainUncertainDeletion(.tag(deletion.receipt))
+      } else if let deletion = error as? LocalTaskBatchDeletionError {
+        retainUncertainDeletion(.archivedTasks(deletion.receipt))
       }
       let failureMessage = message(for: error)
       // Verification can fail after replacement. Reload the real state instead
@@ -352,7 +417,9 @@ final class LocalTaskController: ObservableObject {
   private func message(for error: Error) -> String {
     (error as? LocalTaskDeletionError)?.cause.localizedDescription
       ?? (error as? LocalTagDeletionError)?.cause.localizedDescription
+      ?? (error as? LocalTaskBatchDeletionError)?.cause.localizedDescription
       ?? (error as? LocalTaskStoreError)?.localizedDescription
+      ?? (error as? TaskCompletionLogError)?.localizedDescription
       ?? PulseLocalization.string(
         "Pulse could not save or read your tasks. Check access and try again.")
   }

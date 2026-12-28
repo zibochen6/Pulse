@@ -696,3 +696,16 @@
 
 "The recording is still being saved." = "The recording is still being saved.";
 "Pulse stayed open to protect your video. Check the destination drive and try again." = "Pulse stayed open to protect your video. Check the destination drive and try again.";
+
+"Enable “Completed Task Review Log” in Settings → Tasks before archiving." = "Enable “Completed Task Review Log” in Settings → Tasks before archiving.";
+"Choose a review log folder in Settings → Tasks before archiving." = "Choose a review log folder in Settings → Tasks before archiving.";
+"Archive done" = "Archive done";
+"Archive %lld completed task to the review log (undoable)" = "Archive %lld completed task to the review log (undoable)";
+"Archive %lld completed tasks to the review log (undoable)" = "Archive %lld completed tasks to the review log (undoable)";
+"Archive %lld completed task (keeping %lld daily repeating)" = "Archive %lld completed task (keeping %lld daily repeating)";
+"Archive %lld completed tasks (keeping %lld daily repeating)" = "Archive %lld completed tasks (keeping %lld daily repeating)";
+"Archived %lld task" = "Archived %lld task";
+"Archived %lld tasks" = "Archived %lld tasks";
+"Undo archive" = "Undo archive";
+"Restore %lld archived task from “%@” (%lld available)" = "Restore %lld archived task from “%@” (%lld available)";
+"Restore %lld archived tasks from “%@” (%lld available)" = "Restore %lld archived tasks from “%@” (%lld available)";

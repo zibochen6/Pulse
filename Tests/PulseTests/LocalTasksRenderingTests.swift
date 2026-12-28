@@ -1550,6 +1550,61 @@ final class LocalTasksRenderingTests: XCTestCase {
     host.layoutSubtreeIfNeeded()
     return try XCTUnwrap(capture.frame, "Row frame was never measured")
   }
+
+  func testTaskCardHeaderHeightStaysStableWithArchiveButton() throws {
+    let withoutButton = try headerFrame(
+      leading: "4 remaining", completed: 0, total: 4, archiveAction: nil)
+    let allDone = try headerFrame(
+      leading: "All done", completed: 4, total: 4, archiveAction: {})
+    let partialLong = try headerFrame(
+      leading: "12 remaining", completed: 12, total: 24, archiveAction: {})
+    XCTAssertEqual(withoutButton.height, allDone.height, accuracy: 0.5)
+    XCTAssertEqual(withoutButton.height, partialLong.height, accuracy: 0.5)
+  }
+
+  func testArchiveBatchUndoRevealsOriginalListOrFallsBackToTodo() {
+    let presentation = LocalTaskPresentation()
+    let work = TaskTag(name: "Work")
+    let archived = LocalTask(text: "Shipped", completed: true, tagIDs: [work.id])
+    let receipt = LocalTaskBatchDeletionReceipt(
+      filter: .tag(work.id), listName: "Work",
+      tasks: [LocalTaskDeletionReceipt(task: archived, index: 0, previousID: nil, nextID: nil)])
+
+    presentation.revealRestoredDeletion(
+      .archivedTasks(receipt), document: LocalTaskDocument(tasks: [archived], tags: [work]))
+    XCTAssertEqual(presentation.selectedFilter, .tag(work.id))
+    XCTAssertEqual(presentation.revealedTaskID, archived.id)
+
+    var todoTask = archived
+    todoTask.tagIDs = []
+    presentation.revealRestoredDeletion(
+      .archivedTasks(receipt), document: LocalTaskDocument(tasks: [todoTask], tags: []))
+    XCTAssertEqual(presentation.selectedFilter, .untagged)
+    XCTAssertEqual(presentation.revealedTaskID, archived.id)
+  }
+
+  private func headerFrame(
+    leading: String, completed: Int, total: Int, archiveAction: (() -> Void)?
+  ) throws -> CGRect {
+    let capture = FrameCapture()
+    let header = TaskCardHeader(
+      leadingLabel: leading, completed: completed, total: total, archiveAction: archiveAction
+    )
+    .background(
+      GeometryReader { proxy in
+        Color.clear.preference(key: RowFrameKey.self, value: proxy.frame(in: .local))
+      }
+    )
+    .overlayPreferenceValue(RowFrameKey.self) { frame in
+      GeometryReader { _ in FrameCaptureView(frame: frame, capture: capture) }
+        .allowsHitTesting(false)
+    }
+    .frame(width: 348)
+    let host = NSHostingView(rootView: header)
+    host.frame = NSRect(x: 0, y: 0, width: 348, height: 80)
+    host.layoutSubtreeIfNeeded()
+    return try XCTUnwrap(capture.frame, "Header frame was never measured")
+  }
 }
 
 /// Renders one selected and one idle pill side by side, as in the tag bar.

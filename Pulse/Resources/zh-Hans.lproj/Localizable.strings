@@ -696,3 +696,16 @@
 
 "The recording is still being saved." = "录屏还在保存中。";
 "Pulse stayed open to protect your video. Check the destination drive and try again." = "为保护视频，Pulse 已取消退出。请检查保存磁盘，稍后重试。";
+
+"Enable “Completed Task Review Log” in Settings → Tasks before archiving." = "请先在「设置 → 任务」中开启“完成待办复盘记录”，再归档已完成项。";
+"Choose a review log folder in Settings → Tasks before archiving." = "请先在「设置 → 任务」中选择复盘记录文件夹，再归档已完成项。";
+"Archive done" = "归档已完成";
+"Archive %lld completed task to the review log (undoable)" = "归档已完成的 %lld 项到复盘记录（可撤销）";
+"Archive %lld completed tasks to the review log (undoable)" = "归档已完成的 %lld 项到复盘记录（可撤销）";
+"Archive %lld completed task (keeping %lld daily repeating)" = "归档已完成的 %lld 项到复盘记录（保留 %lld 项每日重复）";
+"Archive %lld completed tasks (keeping %lld daily repeating)" = "归档已完成的 %lld 项到复盘记录（保留 %lld 项每日重复）";
+"Archived %lld task" = "已归档 %lld 项";
+"Archived %lld tasks" = "已归档 %lld 项";
+"Undo archive" = "撤销归档";
+"Restore %lld archived task from “%@” (%lld available)" = "恢复已归档的 %lld 项（来自“%@”，共 %lld 条可撤销）";
+"Restore %lld archived tasks from “%@” (%lld available)" = "恢复已归档的 %lld 项（来自“%@”，共 %lld 条可撤销）";

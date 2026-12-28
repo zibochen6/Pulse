@@ -19,6 +19,8 @@ enum LocalTaskMutation: Sendable {
   case createTag(id: UUID, name: String)
   case deleteTask(UUID)
   case restoreTask(LocalTaskDeletionReceipt)
+  case archiveCompletedTasks(ids: Set<UUID>, filter: LocalTaskFilter, listName: String)
+  case restoreArchivedTasks(LocalTaskBatchDeletionReceipt)
   case renameTag(id: UUID, name: String)
   case deleteTag(UUID)
   case restoreTag(LocalTagDeletionReceipt)
@@ -38,12 +40,15 @@ protocol LocalTaskStoring: Sendable {
 transaction-current deletion receipt. `LocalTaskDeletionReceipt` records the
 complete task, index, neighboring task IDs and receipt identity/time. A deletion
 write/verification error carries its receipt through `LocalTaskDeletionError`.
-The main-actor controller owns `deletionHistory` and `undoDeletion()`. History
-uses `LocalDeletionReceipt` to distinguish task and whole-list deletion. A
-`LocalTagDeletionReceipt` captures the tag and its position/neighbors plus every
-affected task receipt from the same transaction-current reread. Snapshots carry
-`tagDeletionReceipt`; `LocalTagDeletionError` preserves the group receipt through
-ambiguous write/verification failure.
+The main-actor controller owns `deletionHistory` and `undoDeletion()`. History uses `LocalDeletionReceipt` to distinguish task, archived-batch and
+whole-list deletion. A `LocalTaskBatchDeletionReceipt` records the filter,
+display list name and every removed task receipt from the same
+transaction-current reread; `LocalTaskBatchDeletionError` preserves it across
+ambiguous write/verification failure. A `LocalTagDeletionReceipt` captures the
+tag and its position/neighbors plus every affected task receipt from the same
+transaction-current reread. Snapshots carry `tagDeletionReceipt` and
+`batchDeletionReceipt`; `LocalTagDeletionError` preserves the group receipt
+through ambiguous write/verification failure.
 
 ## 3. Contracts
 
@@ -100,6 +105,15 @@ ambiguous write/verification failure.
   order. Conflicting tag IDs/names or task contents reject the entire restore
   without writing; already-identical targets allow an idempotent retry. Do not
   replace the full document or overwrite unrelated later changes.
+- One-click **Archive done** applies to local lists only (never paired Today
+  Tasks). It selects completed non-repeating tasks, flushes any missing entries
+  idempotently to `YYYY-MM.md` via `TaskCompletionLogStore.ensureLogged`
+  (preserving existing completion dates/times, failing closed if logging is
+  disabled or unconfigured), then removes them atomically in one
+  `.archiveCompletedTasks` transaction that re-filters `completed &&
+  !repeatsDaily` against the latest disk reread. `.restoreArchivedTasks`
+  validates all targets before inserting (all-or-nothing) and falls back to
+  default Todo if the original tag no longer exists.
 - Group deletion and restoration retain recovery information across ambiguous
   write/verification failures. Reconcile actual disk state before registering
   history; do not lose or duplicate a group receipt on retry. Older single-task

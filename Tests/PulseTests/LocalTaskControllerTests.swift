@@ -508,6 +508,72 @@ final class LocalTaskControllerTests: XCTestCase {
     await refresh.value
     XCTAssertEqual(controller.deletionHistory, [.tag(receipt)])
   }
+
+  func testArchiveCompletedStopsBeforeMutatingStoreWhenReviewLogFails() async throws {
+    let store = try store()
+    let controller = LocalTaskController(store: store)
+    await controller.refresh()
+    let createdTag = await controller.createTag(id: UUID(), name: "Work")
+    XCTAssertTrue(createdTag)
+    let work = try XCTUnwrap(controller.document?.tags.first)
+    let saved = await controller.saveTask(
+      id: nil, text: "Ship release", tagIDs: [work.id], newTagNames: [])
+    XCTAssertTrue(saved)
+    let task = try XCTUnwrap(controller.document?.tasks.first)
+    await controller.setCompleted(true, taskID: task.id)?.value
+
+    controller.onArchiveTasks = { _ in throw TaskCompletionLogError.folderNotConfigured }
+    let archived = await controller.archiveCompleted(filter: .tag(work.id))
+    XCTAssertFalse(archived)
+    XCTAssertEqual(
+      controller.errorMessage, TaskCompletionLogError.folderNotConfigured.localizedDescription)
+    XCTAssertEqual(controller.document?.tasks.map(\.id), [task.id])
+    XCTAssertTrue(controller.deletionHistory.isEmpty)
+    XCTAssertFalse(controller.isArchiving)
+    XCTAssertFalse(controller.isSaving)
+    XCTAssertTrue(controller.pendingTaskIDs.isEmpty)
+  }
+
+  func testArchiveCompletedFlushesOnlyNonRepeatingCompletedTasksAndSupportsLIFOUndo() async throws {
+    let store = try store()
+    let controller = LocalTaskController(store: store)
+    await controller.refresh()
+    let workID = UUID()
+    let createdTag = await controller.createTag(id: workID, name: "Work")
+    XCTAssertTrue(createdTag)
+    _ = await controller.saveTask(id: nil, text: "Open", tagIDs: [workID], newTagNames: [])
+    _ = await controller.saveTask(id: nil, text: "Done 1", tagIDs: [workID], newTagNames: [])
+    _ = await controller.saveTask(
+      id: nil, text: "Daily", tagIDs: [workID], newTagNames: [], repeatsDaily: true)
+    _ = await controller.saveTask(id: nil, text: "Done 2", tagIDs: [workID], newTagNames: [])
+    let tasks = try XCTUnwrap(controller.document?.tasks)
+    await controller.setCompleted(true, taskID: tasks[1].id)?.value
+    await controller.setCompleted(true, taskID: tasks[2].id)?.value
+    await controller.setCompleted(true, taskID: tasks[3].id)?.value
+
+    var flushedTitles: [String] = []
+    var flushedGroups: [String] = []
+    controller.onArchiveTasks = { items in
+      flushedTitles = items.map(\.task.text)
+      flushedGroups = items.map(\.groupName)
+    }
+
+    let archived = await controller.archiveCompleted(filter: .tag(workID))
+    XCTAssertTrue(archived)
+    XCTAssertEqual(flushedTitles, ["Done 1", "Done 2"])
+    XCTAssertEqual(flushedGroups, ["Work", "Work"])
+    XCTAssertEqual(controller.document?.tasks.map(\.text), ["Open", "Daily"])
+    guard case .archivedTasks(let receipt) = try XCTUnwrap(controller.deletionHistory.last) else {
+      return XCTFail("Expected archivedTasks receipt")
+    }
+    XCTAssertEqual(receipt.tasks.map(\.task.text), ["Done 1", "Done 2"])
+
+    // Undo restores both tasks in their original relative positions.
+    let undone = await controller.undoDeletion()
+    XCTAssertTrue(undone)
+    XCTAssertEqual(controller.document?.tasks.map(\.text), ["Open", "Done 1", "Daily", "Done 2"])
+    XCTAssertTrue(controller.deletionHistory.isEmpty)
+  }
 }
 
 private struct TrailingWhitespaceLocalWriter: LocalTaskFileWriting {

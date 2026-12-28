@@ -207,6 +207,89 @@ final class TaskCompletionLogTests: XCTestCase {
       hasPendingWrites: true).canInstallAutomatically)
   }
 
+  @MainActor
+  func testEnsureLoggedBackfillsMissingPreservesExistingAndGuardsDisabledOrUnconfigured()
+    async throws
+  {
+    let dir = try makeTempDir()
+    let suite = "PulseCompletionLogArchive.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let vaultURL = dir.appendingPathComponent("Vault", isDirectory: true)
+    let indexURL = dir.appendingPathComponent("index.json")
+    let store = TaskCompletionLogStore(indexURL: indexURL)
+    let logController = TaskCompletionLogController(
+      defaults: defaults, store: store, vaultURLProvider: { vaultURL })
+    let logDir = vaultURL.appendingPathComponent("看板/待办复盘", isDirectory: true)
+    let novFile = logDir.appendingPathComponent("2026-11.md")
+    let decFile = logDir.appendingPathComponent("2026-12.md")
+
+    let existingTask = LocalTask(text: "已记录旧任务", completed: true)
+    let missingTask = LocalTask(text: "补齐的完成任务", completed: true)
+    let novEntry = TaskCompletionLogEntry(
+      key: TaskCompletionLogEntryKey.local(taskID: existingTask.id),
+      day: "2026-11-28", time: "09:15", groupName: "工作", title: existingTask.text)
+    try await store.record(novEntry, in: logDir)
+
+    let decDate = Calendar(identifier: .gregorian).date(
+      from: DateComponents(year: 2026, month: 12, day: 28, hour: 11, minute: 20))!
+    try await logController.ensureBatchLogged([
+      (task: existingTask, groupName: "新组名", completedAt: decDate),
+      (task: missingTask, groupName: "工作", completedAt: decDate),
+    ])
+
+    let novText = try String(contentsOf: novFile)
+    let decText = try String(contentsOf: decFile)
+    XCTAssertTrue(novText.contains("- [x] 已记录旧任务 `09:15`"))
+    XCTAssertFalse(decText.contains("已记录旧任务"))
+    XCTAssertTrue(decText.contains("- [x] 补齐的完成任务 `11:20`"))
+    XCTAssertTrue(decText.contains("### 工作"))
+
+    // Symlink target must be rejected before writing and must leave index untouched.
+    let target = dir.appendingPathComponent("unrelated.md")
+    try Data("KEEP".utf8).write(to: target)
+    let janFile = logDir.appendingPathComponent("2027-01.md")
+    try FileManager.default.createSymbolicLink(at: janFile, withDestinationURL: target)
+    let janTask = LocalTask(text: "软链测试", completed: true)
+    let janDate = Calendar(identifier: .gregorian).date(
+      from: DateComponents(year: 2027, month: 1, day: 2, hour: 10, minute: 0))!
+    do {
+      try await logController.ensureBatchLogged([
+        (task: janTask, groupName: "工作", completedAt: janDate)
+      ])
+      XCTFail("Expected symlink rejection")
+    } catch {
+      XCTAssertEqual(error as? TaskCompletionLogError, .symlinkRejected)
+    }
+    XCTAssertEqual(try String(contentsOf: target), "KEEP")
+
+    // Disabled toggle and missing folder must fail closed rather than silently succeeding.
+    logController.setEnabled(false)
+    do {
+      try await logController.ensureBatchLogged([
+        (task: missingTask, groupName: "工作", completedAt: decDate)
+      ])
+      XCTFail("Expected loggingDisabled")
+    } catch {
+      XCTAssertEqual(error as? TaskCompletionLogError, .loggingDisabled)
+    }
+
+    let unconfiguredSuite = "PulseCompletionLogUnconfigured.\(UUID())"
+    let unconfiguredDefaults = try XCTUnwrap(UserDefaults(suiteName: unconfiguredSuite))
+    defer { unconfiguredDefaults.removePersistentDomain(forName: unconfiguredSuite) }
+    let unconfigured = TaskCompletionLogController(
+      defaults: unconfiguredDefaults, store: store, vaultURLProvider: { nil })
+    do {
+      try await unconfigured.ensureBatchLogged([
+        (task: missingTask, groupName: "工作", completedAt: decDate)
+      ])
+      XCTFail("Expected folderNotConfigured")
+    } catch {
+      XCTAssertEqual(error as? TaskCompletionLogError, .folderNotConfigured)
+    }
+  }
+
   private func makeTempDir() throws -> URL {
     let dir = FileManager.default.temporaryDirectory
       .appendingPathComponent("PulseCompletionLogTests-\(UUID())", isDirectory: true)

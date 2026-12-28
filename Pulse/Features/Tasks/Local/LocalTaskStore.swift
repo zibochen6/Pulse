@@ -75,6 +75,8 @@ enum LocalTaskMutation: Sendable {
   case createTag(id: UUID, name: String)
   case restoreTask(LocalTaskDeletionReceipt)
   case restoreTag(LocalTagDeletionReceipt)
+  case restoreArchivedTasks(LocalTaskBatchDeletionReceipt)
+  case archiveCompletedTasks(ids: Set<UUID>, filter: LocalTaskFilter, listName: String)
   case deleteTask(UUID)
   case renameTag(id: UUID, name: String)
   case deleteTag(UUID)
@@ -128,14 +130,34 @@ struct LocalTagDeletionReceipt: Equatable, Identifiable, Sendable {
   }
 }
 
+/// One batch archive of completed, non-repeating tasks from a list. Positions
+/// refer to the transaction's original document before removal.
+struct LocalTaskBatchDeletionReceipt: Equatable, Identifiable, Sendable {
+  let id: UUID
+  let filter: LocalTaskFilter
+  let listName: String
+  let tasks: [LocalTaskDeletionReceipt]
+  let deletedAt: ContinuousClock.Instant
+
+  init(filter: LocalTaskFilter, listName: String, tasks: [LocalTaskDeletionReceipt]) {
+    id = UUID()
+    self.filter = filter
+    self.listName = listName
+    self.tasks = tasks
+    deletedAt = .now
+  }
+}
+
 enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
   case task(LocalTaskDeletionReceipt)
   case tag(LocalTagDeletionReceipt)
+  case archivedTasks(LocalTaskBatchDeletionReceipt)
 
   var id: UUID {
     switch self {
     case .task(let receipt): receipt.id
     case .tag(let receipt): receipt.id
+    case .archivedTasks(let receipt): receipt.id
     }
   }
 
@@ -143,6 +165,7 @@ enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
     switch self {
     case .task(let receipt): receipt.deletedAt
     case .tag(let receipt): receipt.deletedAt
+    case .archivedTasks(let receipt): receipt.deletedAt
     }
   }
 
@@ -150,6 +173,7 @@ enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
     switch self {
     case .task(let receipt): .restoreTask(receipt)
     case .tag(let receipt): .restoreTag(receipt)
+    case .archivedTasks(let receipt): .restoreArchivedTasks(receipt)
     }
   }
 
@@ -157,6 +181,8 @@ enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
     switch (self, other) {
     case (.task(let first), .task(let second)): first.task.id == second.task.id
     case (.tag(let first), .tag(let second)): first.tag.id == second.tag.id
+    case (.archivedTasks(let first), .archivedTasks(let second)):
+      Set(first.tasks.map(\.task.id)) == Set(second.tasks.map(\.task.id))
     default: false
     }
   }
@@ -165,6 +191,8 @@ enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
     switch self {
     case .task(let receipt): !document.tasks.contains { $0.id == receipt.task.id }
     case .tag(let receipt): !document.tags.contains { $0.id == receipt.tag.id }
+    case .archivedTasks(let receipt):
+      receipt.tasks.allSatisfy { item in !document.tasks.contains { $0.id == item.task.id } }
     }
   }
 
@@ -178,6 +206,8 @@ enum LocalDeletionReceipt: Equatable, Identifiable, Sendable {
     case .tag(let receipt):
       document.tags.contains(receipt.tag)
         && receipt.tasks.allSatisfy { document.tasks.contains($0.task) }
+    case .archivedTasks(let receipt):
+      receipt.tasks.allSatisfy { document.tasks.contains($0.task) }
     }
   }
 }
@@ -194,6 +224,11 @@ struct LocalTagDeletionError: Error, Sendable {
   let cause: LocalTaskStoreError
 }
 
+struct LocalTaskBatchDeletionError: Error, Sendable {
+  let receipt: LocalTaskBatchDeletionReceipt
+  let cause: LocalTaskStoreError
+}
+
 /// Observation order comes from the storage queue, rather than the order in
 /// which asynchronous replies happen to reach the UI.
 struct LocalTaskSnapshot: Sendable {
@@ -201,21 +236,25 @@ struct LocalTaskSnapshot: Sendable {
   let observedAt: ContinuousClock.Instant
   let deletionReceipt: LocalTaskDeletionReceipt?
   let tagDeletionReceipt: LocalTagDeletionReceipt?
+  let batchDeletionReceipt: LocalTaskBatchDeletionReceipt?
 
   var operationDeletionReceipt: LocalDeletionReceipt? {
     if let deletionReceipt { return .task(deletionReceipt) }
     if let tagDeletionReceipt { return .tag(tagDeletionReceipt) }
+    if let batchDeletionReceipt { return .archivedTasks(batchDeletionReceipt) }
     return nil
   }
 
   init(
     document: LocalTaskDocument, observedAt: ContinuousClock.Instant = .now,
     deletionReceipt: LocalTaskDeletionReceipt? = nil,
-    tagDeletionReceipt: LocalTagDeletionReceipt? = nil
+    tagDeletionReceipt: LocalTagDeletionReceipt? = nil,
+    batchDeletionReceipt: LocalTaskBatchDeletionReceipt? = nil
   ) {
     self.document = document
     self.deletionReceipt = deletionReceipt
     self.tagDeletionReceipt = tagDeletionReceipt
+    self.batchDeletionReceipt = batchDeletionReceipt
     self.observedAt = observedAt
   }
 }
@@ -288,6 +327,21 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
       } else {
         tagReceipt = nil
       }
+      let batchReceipt: LocalTaskBatchDeletionReceipt?
+      if case .archiveCompletedTasks(let ids, let filter, let listName) = mutation {
+        let matched = original.tasks.indices.filter {
+          let task = original.tasks[$0]
+          return ids.contains(task.id) && task.completed && !task.repeatsDaily
+        }
+        batchReceipt =
+          matched.isEmpty
+          ? nil
+          : LocalTaskBatchDeletionReceipt(
+            filter: filter, listName: listName,
+            tasks: matched.map { Self.taskReceipt(at: $0, in: original.tasks) })
+      } else {
+        batchReceipt = nil
+      }
       var updated = original
       try Self.apply(mutation, to: &updated)
       // The transaction's reread already validated the unchanged document.
@@ -304,10 +358,15 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
           throw LocalTagDeletionError(
             receipt: tagReceipt, cause: error as? LocalTaskStoreError ?? .saveFailed)
         }
+        if let batchReceipt {
+          throw LocalTaskBatchDeletionError(
+            receipt: batchReceipt, cause: error as? LocalTaskStoreError ?? .saveFailed)
+        }
         throw error
       }
       return LocalTaskSnapshot(
-        document: updated, deletionReceipt: receipt, tagDeletionReceipt: tagReceipt)
+        document: updated, deletionReceipt: receipt, tagDeletionReceipt: tagReceipt,
+        batchDeletionReceipt: batchReceipt)
     }
   }
 
@@ -635,6 +694,31 @@ final class LocalTaskStore: LocalTaskStoring, Sendable {
             in: document.tasks, originalIndex: taskReceipt.index,
             previousID: taskReceipt.previousID, nextID: taskReceipt.nextID))
       }
+    case .restoreArchivedTasks(let receipt):
+      // Validate every target before inserting so conflicts remain all-or-nothing.
+      // Missing original tags fall back to default Todo, matching single-task Undo.
+      let existingTagIDs = Set(document.tags.map(\.id))
+      let targets = receipt.tasks.sorted(by: { $0.index < $1.index }).map {
+        taskReceipt -> (LocalTaskDeletionReceipt, LocalTask) in
+        var task = taskReceipt.task
+        task.tagIDs.formIntersection(existingTagIDs)
+        return (taskReceipt, task)
+      }
+      for (_, task) in targets {
+        if let existing = document.tasks.first(where: { $0.id == task.id }), existing != task {
+          throw LocalTaskStoreError.taskConflict
+        }
+      }
+      for (taskReceipt, task) in targets {
+        guard !document.tasks.contains(where: { $0.id == task.id }) else { continue }
+        document.tasks.insert(
+          task,
+          at: insertionIndex(
+            in: document.tasks, originalIndex: taskReceipt.index,
+            previousID: taskReceipt.previousID, nextID: taskReceipt.nextID))
+      }
+    case .archiveCompletedTasks(let ids, _, _):
+      document.tasks.removeAll { ids.contains($0.id) && $0.completed && !$0.repeatsDaily }
     case .deleteTask(let id):
       guard let index = document.tasks.firstIndex(where: { $0.id == id }) else {
         return

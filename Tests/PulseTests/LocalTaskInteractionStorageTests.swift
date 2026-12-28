@@ -601,6 +601,92 @@ final class LocalTaskInteractionStorageTests: XCTestCase {
     XCTAssertEqual(controller.document?.tasks, Array(tasks.dropFirst(3)))
     XCTAssertTrue(controller.deletionHistory.isEmpty)
   }
+
+  func testArchiveCompletedExcludesRepeatingAndUncheckedAndRestoresAllOrNothing() async throws {
+    let url = try storageURL()
+    let work = TaskTag(name: "Work")
+    let open = LocalTask(text: "Open", completed: false, tagIDs: [work.id])
+    let doneFirst = LocalTask(text: "Done 1", completed: true, tagIDs: [work.id])
+    let dailyDone = LocalTask(
+      text: "Daily", completed: true, tagIDs: [work.id], repeatsDaily: true,
+      lastCompletedDay: Calendar.current.startOfDay(for: .now))
+    let doneSecond = LocalTask(text: "Done 2", completed: true, tagIDs: [work.id])
+    let otherDone = LocalTask(text: "Todo done", completed: true)
+    let original = LocalTaskDocument(
+      tasks: [open, doneFirst, dailyDone, doneSecond, otherDone], tags: [work])
+    let store = LocalTaskStore(fileURL: url)
+    _ = try seed(original, at: url)
+
+    // Passing all Work IDs still filters to completed && !repeatsDaily on disk.
+    let archived = try await store.mutate(
+      .archiveCompletedTasks(
+        ids: [open.id, doneFirst.id, dailyDone.id, doneSecond.id],
+        filter: .tag(work.id), listName: "Work"))
+    XCTAssertEqual(archived.document.tasks.map(\.id), [open.id, dailyDone.id, otherDone.id])
+    let receipt = try XCTUnwrap(archived.batchDeletionReceipt)
+    XCTAssertEqual(receipt.tasks.map(\.task.id), [doneFirst.id, doneSecond.id])
+
+    // No-op archive writes nothing.
+    let noWriteStore = LocalTaskStore(fileURL: url, writer: InteractionNoWriteWriter())
+    let noOp = try await noWriteStore.mutate(
+      .archiveCompletedTasks(
+        ids: [open.id, dailyDone.id], filter: .tag(work.id), listName: "Work"))
+    XCTAssertNil(noOp.batchDeletionReceipt)
+    XCTAssertEqual(noOp.document, archived.document)
+
+    // Conflicting UUID rejects the entire restore without inserting the non-conflicting task.
+    var conflictingDoc = archived.document
+    var conflict = doneSecond
+    conflict.text = "Overwritten"
+    conflictingDoc.tasks.append(conflict)
+    _ = try seed(conflictingDoc, at: url)
+    await assertError(.taskConflict) {
+      try await store.mutate(.restoreArchivedTasks(receipt))
+    }
+    let afterConflict = try await store.load().document
+    XCTAssertEqual(afterConflict, conflictingDoc)
+
+    // Exact restore returns both tasks to their original relative positions.
+    _ = try seed(archived.document, at: url)
+    let restored = try await store.mutate(.restoreArchivedTasks(receipt)).document
+    XCTAssertEqual(restored.tasks, original.tasks)
+
+    // If the original tag was deleted before Undo, tasks fall back safely to default Todo.
+    let removedTag = try await store.mutate(.deleteTag(work.id)).document
+    XCTAssertEqual(removedTag.tags, [])
+    let fallback = try await store.mutate(.restoreArchivedTasks(receipt)).document
+    let restoredDone = fallback.tasks.filter { $0.id == doneFirst.id || $0.id == doneSecond.id }
+    XCTAssertEqual(restoredDone.count, 2)
+    XCTAssertTrue(restoredDone.allSatisfy { $0.tagIDs.isEmpty })
+  }
+
+  func testArchiveCompletedVerificationFailureRetainsBatchReceiptAndReconciles() async throws {
+    let url = try storageURL()
+    let work = TaskTag(name: "Work")
+    let first = LocalTask(text: "First", completed: true, tagIDs: [work.id])
+    let second = LocalTask(text: "Second", completed: true, tagIDs: [work.id])
+    let original = LocalTaskDocument(tasks: [first, second], tags: [work])
+    _ = try seed(original, at: url)
+
+    let faultStore = InteractionFaultStore(
+      fileURL: url, faults: [.trailingWhitespace, .atomic], failReloadAfter: [1])
+    let controller = LocalTaskController(store: faultStore)
+    await controller.refresh()
+    let archived = await controller.archiveCompleted(filter: .tag(work.id))
+    XCTAssertFalse(archived)
+    XCTAssertTrue(controller.deletionHistory.isEmpty)
+
+    await controller.refresh()
+    XCTAssertEqual(controller.deletionHistory.count, 1)
+    guard case .archivedTasks(let receipt) = try XCTUnwrap(controller.deletionHistory.last) else {
+      return XCTFail("Expected archivedTasks receipt")
+    }
+    XCTAssertEqual(receipt.tasks.map(\.task.id), [first.id, second.id])
+    let undone = await controller.undoDeletion()
+    XCTAssertTrue(undone)
+    XCTAssertTrue(controller.deletionHistory.isEmpty)
+    XCTAssertEqual(controller.document?.tasks, [first, second])
+  }
 }
 
 private struct InteractionNoWriteWriter: LocalTaskFileWriting {

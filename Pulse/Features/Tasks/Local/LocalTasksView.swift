@@ -446,6 +446,16 @@ final class LocalTaskPresentation: ObservableObject {
       selectedFilter = .tag(deletion.tag.id)
       revealedTaskID = deletion.tasks.first?.task.id
       revealRequest = UUID()
+    case .archivedTasks(let deletion):
+      if case .tag(let tagID) = deletion.filter,
+        document.tags.contains(where: { $0.id == tagID })
+      {
+        selectedFilter = .tag(tagID)
+      } else {
+        selectedFilter = .untagged
+      }
+      revealedTaskID = deletion.tasks.first?.task.id
+      revealRequest = UUID()
     }
   }
   func reconcileTags(_ tags: [TaskTag]) {
@@ -644,13 +654,30 @@ struct LocalTasksView: View {
   private func taskScrollView(_ tasks: [LocalTask]) -> some View {
     let filter = presentation.selectedFilter
     let completedCount = tasks.count(where: \.completed)
+    let archivableTasks = tasks.filter { $0.completed && !$0.repeatsDaily }
+    let archivableIDs = Set(archivableTasks.map(\.id))
+    let keptRepeatingCount = completedCount - archivableTasks.count
+    let canArchive =
+      !controller.isSaving && !controller.isUndoing && !controller.isArchiving
+      && archivableIDs.isDisjoint(with: controller.pendingTaskIDs)
+    let archiveHint: String? =
+      archivableTasks.isEmpty
+      ? nil
+      : Self.archiveHelpText(count: archivableTasks.count, keptRepeating: keptRepeatingCount)
     let measuresRows = tasks.count < 12
     let emptyMessage = filter == .untagged ? "No tasks yet" : "No tasks in this tag"
     return VStack(spacing: 0) {
       TaskCardHeader(
         leadingLabel: headerLeadingLabel(for: tasks, completed: completedCount),
         completed: completedCount,
-        total: tasks.count
+        total: tasks.count,
+        archiveAction: archivableTasks.isEmpty
+          ? nil
+          : { Task { _ = await controller.archiveCompleted(filter: filter) } },
+        archiveHelp: archiveHint,
+        archiveAccessibilityLabel: archiveHint,
+        archiveEnabled: canArchive,
+        archiveBusy: controller.isArchiving
       )
       .accessibilityIdentifier("localTaskCompletionSummary")
       .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
@@ -688,6 +715,21 @@ struct LocalTasksView: View {
     .padding(.top, Self.cardTopPadding)
     .padding(.bottom, Self.cardBottomPadding)
     .frame(maxHeight: .infinity, alignment: .top)
+  }
+
+  private static func archiveHelpText(count: Int, keptRepeating: Int) -> String {
+    if keptRepeating > 0 {
+      return PulseLocalization.format(
+        count == 1
+          ? "Archive %lld completed task (keeping %lld daily repeating)"
+          : "Archive %lld completed tasks (keeping %lld daily repeating)",
+        count, keptRepeating)
+    }
+    return PulseLocalization.format(
+      count == 1
+        ? "Archive %lld completed task to the review log (undoable)"
+        : "Archive %lld completed tasks to the review log (undoable)",
+      count)
   }
 
   private func scrollToRevealedTask(using proxy: ScrollViewProxy) {
@@ -1048,6 +1090,10 @@ extension LocalDeletionReceipt {
     switch self {
     case .task: PulseLocalization.string("Deleted task")
     case .tag(let receipt): PulseLocalization.format("Deleted list “%@”", receipt.tag.name)
+    case .archivedTasks(let receipt):
+      PulseLocalization.format(
+        receipt.tasks.count == 1 ? "Archived %lld task" : "Archived %lld tasks",
+        receipt.tasks.count)
     }
   }
 
@@ -1055,6 +1101,7 @@ extension LocalDeletionReceipt {
     switch self {
     case .task: PulseLocalization.string("Undo task deletion")
     case .tag: PulseLocalization.string("Undo list deletion")
+    case .archivedTasks: PulseLocalization.string("Undo archive")
     }
   }
 
@@ -1065,6 +1112,12 @@ extension LocalDeletionReceipt {
     case .tag:
       PulseLocalization.format(
         "Restore the last deleted list and its tasks (%lld available)", availableCount)
+    case .archivedTasks(let receipt):
+      PulseLocalization.format(
+        receipt.tasks.count == 1
+          ? "Restore %lld archived task from “%@” (%lld available)"
+          : "Restore %lld archived tasks from “%@” (%lld available)",
+        receipt.tasks.count, receipt.listName, availableCount)
     }
   }
 }
