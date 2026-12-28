@@ -25,6 +25,7 @@ struct SettingsView: View {
   var clips: ClipController?
   var todayBridge: TodayTaskBridge?
   var completionLog: TaskCompletionLogController?
+  private let focusAudio: FocusAudioController
   @StateObject private var editing = PulseEditingRegistry()
 
   init(
@@ -42,7 +43,8 @@ struct SettingsView: View {
     onRestartRequested: @escaping () -> Void = {},
     onReturnToDraft: @escaping () -> Void = {},
     clips: ClipController? = nil, todayBridge: TodayTaskBridge? = nil,
-    completionLog: TaskCompletionLogController? = nil
+    completionLog: TaskCompletionLogController? = nil,
+    focusAudio: FocusAudioController? = nil
   ) {
     self.config = config
     self.deepSeekConfiguration = deepSeekConfiguration
@@ -65,6 +67,7 @@ struct SettingsView: View {
     self.clips = clips
     self.todayBridge = todayBridge
     self.completionLog = completionLog
+    self.focusAudio = focusAudio ?? FocusAudioController(config: config, live: false)
   }
 
   var body: some View {
@@ -204,6 +207,7 @@ struct SettingsView: View {
   private var generalContent: some View {
     VStack(alignment: .leading, spacing: 16) {
       appearanceCard
+      settingsCard { FocusSoundSettings(config: config, audio: focusAudio) }
       settingsCard {
         VStack(alignment: .leading, spacing: 16) {
           preferenceRow(

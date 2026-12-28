@@ -38,6 +38,23 @@ final class PulseLocalizationTests: XCTestCase {
     XCTAssertEqual(PulseLocalization.string("Todo", bundle: english), "Todo")
   }
 
+  func testFocusControlsAndErrorsAreTranslated() throws {
+    let chinese = try table("zh-Hans")
+    XCTAssertEqual(chinese["Focus sounds"], "专注声音")
+    XCTAssertEqual(chinese["Rainfall"], "沉浸雨声")
+    XCTAssertEqual(chinese["Background volume"], "背景音量")
+    XCTAssertEqual(chinese["Restore default rain"], "恢复默认雨声")
+    XCTAssertEqual(chinese["Completion sound"], "结束音效")
+    XCTAssertEqual(chinese["Preview"], "试听")
+    XCTAssertEqual(
+      PulseLocalization.format(
+        "Background audio, %@", "100% Coffee.wav", bundle: try localizedBundle("zh-Hans")),
+      "背景音频，100% Coffee.wav")
+    XCTAssertEqual(
+      chinese["This audio file can’t be played. Choose another file."],
+      "无法播放这个音频文件，请选择其他文件。")
+  }
+
   func testGeminiQuotaLabelsDistinguishBothWeeklyBuckets() throws {
     let english = try localizedBundle("en")
     let chinese = try localizedBundle("zh-Hans")

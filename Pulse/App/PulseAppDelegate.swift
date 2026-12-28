@@ -118,10 +118,13 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       await self?.recordingSession?.prepareForExit() ?? false
     })
   private let pages = PopoverPageController()
-  private lazy var focusChime = NSSound(named: "Glass")
+  private lazy var focusAudio: FocusAudioController = {
+    let audio = FocusAudioController(config: config, live: Self.runtimeServices.permitsLiveAccess)
+    audio.onIdle = { [weak self] in self?.updates.scheduleAutomaticInstallWhenIdle() }
+    return audio
+  }()
   private lazy var focusTimer = FocusTimerController(onCompletion: { [weak self] in
-    guard let self else { return }
-    if self.focusChime?.play() != true { NSSound.beep() }
+    self?.focusAudio.completed()
   })
   private var focusTimerSubscription: AnyCancellable?
   private let networkStatus: NetworkStatusController? =
@@ -217,6 +220,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
     focusTimerSubscription = focusTimer.$isRunning.dropFirst()
       .sink { [weak self] isRunning in
+        self?.focusAudio.setRunning(isRunning)
         if !isRunning { self?.updates.scheduleAutomaticInstallWhenIdle() }
       }
     videoToGif.onActivityChanged = { [weak self] active in
@@ -230,6 +234,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .publisher(for: NSWorkspace.willSleepNotification)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
+        self?.focusAudio.sleep()
         self?.networkStatus?.setSleeping(true)
         self?.resources.stop()
       }
@@ -244,6 +249,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
         self?.networkStatus?.setSleeping(false)
         if Self.runtimeServices.permitsLiveAccess { self?.resources.start() }
         self?.focusTimer.finishIfDue()
+        self?.focusAudio.wake()
         Task { [weak self] in await self?.todayBridge.refresh() }
       }
 
@@ -300,6 +306,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     todayBridge.stop()
     credentialRefresh?.cancel()
     focusTimerSubscription?.cancel()
+    focusAudio.shutdown()
     focusTimer.cancel()
     videoToGif.cancel()
     // A staged update is applied here when the user quits before restarting;
@@ -452,8 +459,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       hasPendingWrites: localTasks.isSaving || localTasks.isUndoing
         || localPresentation.hasPendingSubmissions || todayPresentation.hasPendingSubmission
         || todayBridge.hasPendingWrite || quickCopy.hasPendingWrite
-        || completionLog.hasPendingWrite,
-      focusSessionActive: focusTimer.isRunning, clipJobActive: clips.snapshot.phase.isActive,
+        || completionLog.hasPendingWrite || focusAudio.hasPendingWrite,
+      focusSessionActive: focusTimer.isRunning || focusAudio.blocksAutomaticInstall,
+      clipJobActive: clips.snapshot.phase.isActive,
       toolboxOpen: toolboxController?.isOpen == true, toolboxJobActive: videoToGif.isConverting,
       recordingOpen: recordingSession?.blocksAutomaticInstall == true,
       recordingBusy: recordingSession?.controller.isBusy == true)
@@ -523,8 +531,14 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
             self.pages.showHome()
             self.showPopover(from: PopoverReopenIntent.Source(event: NSApp.currentEvent))
           },
-          clips: clips, todayBridge: todayBridge, completionLog: completionLog
+          clips: clips, todayBridge: todayBridge, completionLog: completionLog,
+          focusAudio: focusAudio
         ))
+      settingsController?.onOpenChanged = { [weak self] isOpen in
+        guard !isOpen else { return }
+        self?.focusAudio.stopPreview()
+        self?.updates.scheduleAutomaticInstallWhenIdle()
+      }
     }
     // Establish activity before closing the popover: the updater cannot see a
     // quiet gap between the two native surfaces.
@@ -560,6 +574,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
   private func requestExit(restarting: Bool) {
     reopenIntent.clear()
+    focusAudio.cancelImport()
     Task { [weak self] in
       await self?.exitCoordinator.request(restarting ? .restart : .quit)
     }

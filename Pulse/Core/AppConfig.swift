@@ -17,6 +17,8 @@ final class AppConfig: ObservableObject {
     static let deepSeekBalanceEnabled = "deepSeekBalanceEnabled"
     static let antigravityEnabled = "antigravityEnabled"
     static let windowTransparencyPercent = "windowTransparencyPercent"
+    static let focusVolumePercent = "focusVolumePercent"
+    static let focusChime = "focusChime"
   }
 
   @Published private(set) var launchAtLoginRequested: Bool
@@ -29,6 +31,8 @@ final class AppConfig: ObservableObject {
   @Published private(set) var deepSeekBalanceEnabled: Bool
   @Published private(set) var antigravityEnabled: Bool
   @Published private(set) var windowTransparencyPercent: Int
+  @Published private(set) var focusVolumePercent: Int
+  @Published private(set) var focusChime: FocusChime
   @Published private(set) var systemReducesTransparency = false
   @Published private(set) var loginItemStatus: LoginItemStatus
   @Published private(set) var loginItemError: String?
@@ -52,7 +56,28 @@ final class AppConfig: ObservableObject {
     windowTransparencyPercent = Self.normalizedTransparency(
       defaults.object(forKey: Key.windowTransparencyPercent) as? Int
         ?? Self.defaultWindowTransparencyPercent)
+    focusVolumePercent = Self.normalizedVolume(
+      defaults.object(forKey: Key.focusVolumePercent) as? Int ?? 35)
+    focusChime =
+      defaults.string(forKey: Key.focusChime).flatMap(FocusChime.init(rawValue:)) ?? .glass
     loginItemStatus = loginItemService.status
+  }
+
+  private static func normalizedVolume(_ percent: Int) -> Int {
+    min(100, max(0, percent))
+  }
+
+  func setFocusVolumePercent(_ percent: Int) {
+    let percent = Self.normalizedVolume(percent)
+    guard percent != focusVolumePercent else { return }
+    focusVolumePercent = percent
+    defaults.set(percent, forKey: Key.focusVolumePercent)
+  }
+
+  func setFocusChime(_ chime: FocusChime) {
+    guard chime != focusChime else { return }
+    focusChime = chime
+    defaults.set(chime.rawValue, forKey: Key.focusChime)
   }
 
   var effectiveWindowTransparencyPercent: Int {

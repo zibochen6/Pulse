@@ -15,6 +15,7 @@
 		07ADD73A00B2C3BD2DA5A099 /* ResourceRankingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1BC9AABA9A14CC38138D7D7 /* ResourceRankingView.swift */; };
 		0C383B38114059B25D399365 /* HomeViewRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D8CE154204D50F7F604EA7 /* HomeViewRenderingTests.swift */; };
 		0D323A6631AA69D2B56C683D /* ClientExit.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5473C634FCFCF1E11B7C77 /* ClientExit.swift */; };
+		0ED396850FE126A0D67AE1D7 /* FocusAudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9E727E5F5D4C2F7A14ACD7 /* FocusAudioStore.swift */; };
 		1032D7E2BC7C7D2B7F30890A /* PulseApplicationMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441866DB43F7C8459D8A210B /* PulseApplicationMenuTests.swift */; };
 		134DCADDAF78F57AA557990B /* TaskCompletionLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC40D65A5FB60B9CFA9B42C8 /* TaskCompletionLogStore.swift */; };
 		166ED168C944009DA1A31834 /* PulseFocusEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6FE7FC418EBBA7521EEB4C /* PulseFocusEffect.swift */; };
@@ -39,6 +40,7 @@
 		30BCC1369E9700D3E26CDC7F /* QuickCopyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79FA3D36C1B4E19994E99734 /* QuickCopyController.swift */; };
 		31E5A7D3C1D0594CFCD0EAA0 /* ScreenRecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897153B014D1F008045AEE01 /* ScreenRecordingTests.swift */; };
 		34384BB6A2FC28F218095978 /* NetworkStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC14E8DBC017AB6C58E1A6C3 /* NetworkStatusView.swift */; };
+		35D2BCFC9B910250CC6488DC /* FocusSoundSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D0918016964B976867EA16 /* FocusSoundSettings.swift */; };
 		371158FD8F399EFA93A3541F /* VideoToGifConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545ADFD384E19FA942B5BFE3 /* VideoToGifConverter.swift */; };
 		380EAE7C97FEB62ED4D4589D /* ClashController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5179B515CDA644F2304BD2B /* ClashController.swift */; };
 		3ADA9E9BB62E2F868A936DC4 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1390EE653F2D9B57F24AA /* HomeView.swift */; };
@@ -58,6 +60,7 @@
 		53EF7782756AC88563DDA5BE /* ResourceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19BC45E61187027DED47001 /* ResourceController.swift */; };
 		540DDA415409CFB556A69310 /* UpdateFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116943C50D7C3B25DB42B845 /* UpdateFeed.swift */; };
 		5BCE7FD554FFCABD26130A61 /* ResourceMonitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F4C15EED3C235CAE44F305 /* ResourceMonitorView.swift */; };
+		5F1C5E7637A280AB4C87DDCB /* FocusAudioControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792E4228B4A35651F80153C5 /* FocusAudioControllerTests.swift */; };
 		6116F768A78F36250C2AC8C1 /* AIStatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713E8909A7BD912071712C5E /* AIStatusSummary.swift */; };
 		6256A7B017A47EA80431ACA4 /* NetworkStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53BA008D9BAE841CD06EAEDB /* NetworkStatusTests.swift */; };
 		631450CCD9342AB98DBC225E /* VIPProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84E9A7F3F6DE36F13930B307 /* VIPProvider.swift */; };
@@ -74,6 +77,7 @@
 		6EC299DA26ABB5C0C1B1DAE2 /* ResourceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DED1324BEBD696435A983FE /* ResourceNative.swift */; };
 		6F7BDB9101FAE05E50004C43 /* PopoverHoverController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281A772B09CA86AEA477DB58 /* PopoverHoverController.swift */; };
 		715C7B88CFE0C9B3DDB927B9 /* CodexProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D6D74D06E7A1FA2711BE28 /* CodexProvider.swift */; };
+		717A292FA8C4D5CFDC222EF3 /* FocusChime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DA37CE02580D0883315644A /* FocusChime.swift */; };
 		71DE286A53287230A620AD12 /* TaskCompletionLogController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95FDFBBD4482132631B30366 /* TaskCompletionLogController.swift */; };
 		71EFD9FBABCCA9DB74C7160B /* UpdateLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9565C857E8DA4981567DEDF7 /* UpdateLogicTests.swift */; };
 		731B58F8BFBE13BBE5ED2288 /* TodayTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD078A2F6E9761F45134DBF8 /* TodayTasksView.swift */; };
@@ -106,6 +110,7 @@
 		92D08A06E1F7DF467EBB2637 /* ToolboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB2580E83A7D3B433F7693D /* ToolboxTests.swift */; };
 		93B29A8F842BB1BFD23CFC41 /* SharedNetworkStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC32CD300ADEA21D093D85EA /* SharedNetworkStatus.swift */; };
 		94B880F789FC10F3C8FD7AE2 /* PopoverPageControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C97740D0274E93D479A5EC8 /* PopoverPageControllerTests.swift */; };
+		96B8E12EBEC9F60D8206E387 /* FocusAudioController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2DCABC1F8D6A78C1646F01 /* FocusAudioController.swift */; };
 		9D307042CBF01C7C0DBDD507 /* FocusTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17CC977D21AFECB6D29525 /* FocusTimerController.swift */; };
 		9D9FE44395812CDEE6AFDBBA /* CodexColorIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F2A0A8DFBF3B7B1C314D8AEB /* CodexColorIcon.png */; };
 		9E1C45563474FDB68090983F /* AntigravityProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8640378DE0FFF05DEF0B1830 /* AntigravityProvider.swift */; };
@@ -123,6 +128,7 @@
 		AE96BCA94A5FD4CDC95BC614 /* UpdateControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 221A97C088B95E7BB24ADBC5 /* UpdateControllerTests.swift */; };
 		AFFDACE68BF111198037569F /* LocalTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FCB7F49CE2E7A36595D5B3 /* LocalTasksView.swift */; };
 		B06642A08293775C02A8E7EA /* NetworkStatusController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57770AE0EDD43E07DF2332AA /* NetworkStatusController.swift */; };
+		B2EB2FCA7BB304AD73C96DEB /* FocusLoopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609FA18B6852C31637C8C7B2 /* FocusLoopTests.swift */; };
 		B3B8429EFD6D638B6EFEC070 /* RecordingPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2432ECE97280394710FCBF1D /* RecordingPickerTests.swift */; };
 		B3EB731718ADE3E5DE625CC1 /* MoneyFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B9BCE49092988D188DD19D /* MoneyFormatter.swift */; };
 		B415DCE4C64CCFE45FDE4734 /* PulseSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B3677511248F21F5214EC7 /* PulseSection.swift */; };
@@ -135,6 +141,7 @@
 		C1892BF5965441D0B34E8BE7 /* RecordingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D148A80D8FE546810B4E0646 /* RecordingEngine.swift */; };
 		C21628B1FB230845B6C498DA /* UpdateTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384B56134EB99E8DE097A9E9 /* UpdateTestSupport.swift */; };
 		C2AC2286E41322DFC70E3B32 /* ResourceViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C56119D3EF7474467EEE7BC9 /* ResourceViewTests.swift */; };
+		C48762CFC6FED251DF827CF8 /* FocusLoopReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B1ADCCE31E726F94BD1E0 /* FocusLoopReader.swift */; };
 		C50F59AEDCE8E1F95D2EC428 /* PulseAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A965B055E0C77604352A1B2 /* PulseAppDelegate.swift */; };
 		C5D93053CF6CF9C2F860D56A /* DeepSeekStatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F8F59654EFDBD6A6BC4CD8 /* DeepSeekStatusSummary.swift */; };
 		C76F41A89EE4860FCCCEE76D /* LocalTagReorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 402C0DD8A31339CF72B6E6E2 /* LocalTagReorderTests.swift */; };
@@ -149,6 +156,7 @@
 		D85BD749E1327E92EE4E2165 /* ResourceOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F95F4A03D8B51F28FBFB3C /* ResourceOverviewView.swift */; };
 		D87E9AD4374CCDB1DAE6E893 /* LocalTaskInteractionStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F72995BB71D773FCEF828671 /* LocalTaskInteractionStorageTests.swift */; };
 		D8EF3C06B7FAB204D4137F33 /* QuickCopyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58895A64BA6AC203476B00B4 /* QuickCopyView.swift */; };
+		DA727FD1278FDCA65158A2E7 /* FocusAudioStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DABEDC71331A3E3A87AF7DE /* FocusAudioStoreTests.swift */; };
 		DB042EEBE631A96D5A209658 /* CodexProviderIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F293341995B6DF958E21987 /* CodexProviderIcon.swift */; };
 		DEB5B3FDB91867F1AC2C3E70 /* PopoverHoverControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 042EECB94368AEA980440D75 /* PopoverHoverControllerTests.swift */; };
 		DF2C068021DEE47F4B27695D /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9B38DEB4334CADF3F5F6F6 /* SettingsWindowController.swift */; };
@@ -167,9 +175,11 @@
 		F4B5C61F509C51C2C6633A49 /* ResourceTerminationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05E8574EFE3C3BF541F637CF /* ResourceTerminationTests.swift */; };
 		F587979C1539EBA1D4D346E2 /* PopoverContentTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6675CECA40793B70B970DE7 /* PopoverContentTransition.swift */; };
 		F60FF7D5FF76AFC0E569AC14 /* ToolboxWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD7C9AC9A2D1E781331AA3D /* ToolboxWindowController.swift */; };
+		F61AFB7639E0779E86F61964 /* FocusSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6377ACE79490721F6BB5DD6 /* FocusSettingsTests.swift */; };
 		F7B28A05555D8EF2335ADD38 /* ClipNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BDA7337F844312A0DBD91D1 /* ClipNotifications.swift */; };
 		F8D2CC53027CA6D3F6802A8A /* AntigravityUsageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AC46F64A6A6D8D818AA217D /* AntigravityUsageTests.swift */; };
 		FAA3C692F56898992578FFF8 /* VIPProviderIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FB59F65E0164FAEC859576B /* VIPProviderIcon.swift */; };
+		FB4865769D0F78DC7CA41686 /* FocusLoopPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F752D8FB1AB4446DA2A6051E /* FocusLoopPlayer.swift */; };
 		FD6D2687756812138AF449B4 /* PulseActionButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F779067F23C0C3971B44D899 /* PulseActionButtonStyle.swift */; };
 		FE62819241A0C92080F98041 /* ProviderStatusLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF2CBFBC24A2CBB339C09DAA /* ProviderStatusLayout.swift */; };
 		FE7190A14643E4FFE2912F79 /* TaskCompletionLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7405D0A798EAA5C1006935C /* TaskCompletionLogTests.swift */; };
@@ -197,6 +207,7 @@
 		070DEF37876F90AD78B537A2 /* PulseRuntimeServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseRuntimeServices.swift; sourceTree = "<group>"; };
 		07F4C15EED3C235CAE44F305 /* ResourceMonitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceMonitorView.swift; sourceTree = "<group>"; };
 		08B3677511248F21F5214EC7 /* PulseSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseSection.swift; sourceTree = "<group>"; };
+		0B9E727E5F5D4C2F7A14ACD7 /* FocusAudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAudioStore.swift; sourceTree = "<group>"; };
 		0D94C4F7CE4DBBDC535507E9 /* UpdateVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateVersion.swift; sourceTree = "<group>"; };
 		0F5B422C1E013E8F684F21A2 /* RecordingPickerChoices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPickerChoices.swift; sourceTree = "<group>"; };
 		0FF340EC2F400E3D116F82B3 /* LocalTagSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTagSettingsView.swift; sourceTree = "<group>"; };
@@ -208,6 +219,7 @@
 		187D556CDC1B8381E012BB29 /* UpdateSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSignature.swift; sourceTree = "<group>"; };
 		1A96382B34E302A7A4571435 /* LocalTaskController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTaskController.swift; sourceTree = "<group>"; };
 		1BDA7337F844312A0DBD91D1 /* ClipNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipNotifications.swift; sourceTree = "<group>"; };
+		1DA37CE02580D0883315644A /* FocusChime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusChime.swift; sourceTree = "<group>"; };
 		1DE6098E5849B352D6A230BC /* UpdateChecksum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecksum.swift; sourceTree = "<group>"; };
 		1ED8B19B614E7410FC35F58C /* ClipController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipController.swift; sourceTree = "<group>"; };
 		21776204749CB9D05914233B /* LocalTaskStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTaskStorageTests.swift; sourceTree = "<group>"; };
@@ -233,6 +245,7 @@
 		402C0DD8A31339CF72B6E6E2 /* LocalTagReorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTagReorderTests.swift; sourceTree = "<group>"; };
 		405FB17BB9BD013F08E27BAA /* ResourceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceModels.swift; sourceTree = "<group>"; };
 		40F53BF5EE7567EF94FE00C4 /* TodayTaskBridgeProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTaskBridgeProtocol.swift; sourceTree = "<group>"; };
+		41D0918016964B976867EA16 /* FocusSoundSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSoundSettings.swift; sourceTree = "<group>"; };
 		429E625A34EC7AC21DCA64F6 /* TaskCompletionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCompletionLog.swift; sourceTree = "<group>"; };
 		42B3E57EAB1856158CB4FFCC /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		441866DB43F7C8459D8A210B /* PulseApplicationMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseApplicationMenuTests.swift; sourceTree = "<group>"; };
@@ -255,6 +268,7 @@
 		5D2A75EAE51FAE72110F2B62 /* PulseLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseLocalization.swift; sourceTree = "<group>"; };
 		5F293341995B6DF958E21987 /* CodexProviderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProviderIcon.swift; sourceTree = "<group>"; };
 		5FB59F65E0164FAEC859576B /* VIPProviderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VIPProviderIcon.swift; sourceTree = "<group>"; };
+		609FA18B6852C31637C8C7B2 /* FocusLoopTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusLoopTests.swift; sourceTree = "<group>"; };
 		6207F7A9C03B9F3FD71E9733 /* QuickCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyTests.swift; sourceTree = "<group>"; };
 		62E1386C27B823C39F6605D3 /* ScreenRecordingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecordingSession.swift; sourceTree = "<group>"; };
 		64B0EB13CDE65C5F811C1C94 /* RecordingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingEngineTests.swift; sourceTree = "<group>"; };
@@ -264,11 +278,14 @@
 		6AC46F64A6A6D8D818AA217D /* AntigravityUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityUsageTests.swift; sourceTree = "<group>"; };
 		6CBA39302CF835124B8AEF19 /* PulseMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseMain.swift; sourceTree = "<group>"; };
 		6CDEEA43A307EB361306B3A8 /* PulseDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseDesignTokens.swift; sourceTree = "<group>"; };
+		6DABEDC71331A3E3A87AF7DE /* FocusAudioStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAudioStoreTests.swift; sourceTree = "<group>"; };
 		6DCE3BF430CB3A566FC29F26 /* UpdateDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateDownloader.swift; sourceTree = "<group>"; };
 		713E8909A7BD912071712C5E /* AIStatusSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIStatusSummary.swift; sourceTree = "<group>"; };
 		72C54AE8116E8E800623A7D9 /* PulseExitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseExitPolicy.swift; sourceTree = "<group>"; };
 		73F8F59654EFDBD6A6BC4CD8 /* DeepSeekStatusSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekStatusSummary.swift; sourceTree = "<group>"; };
+		792E4228B4A35651F80153C5 /* FocusAudioControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAudioControllerTests.swift; sourceTree = "<group>"; };
 		79FA3D36C1B4E19994E99734 /* QuickCopyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyController.swift; sourceTree = "<group>"; };
+		7C2DCABC1F8D6A78C1646F01 /* FocusAudioController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAudioController.swift; sourceTree = "<group>"; };
 		7E73F80F3C7C6B0FCF5425EA /* DeepSeekProviderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekProviderIcon.swift; sourceTree = "<group>"; };
 		7FB2580E83A7D3B433F7693D /* ToolboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolboxTests.swift; sourceTree = "<group>"; };
 		80F7E8EFCA05348156FD2878 /* RecordingAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingAudio.swift; sourceTree = "<group>"; };
@@ -283,6 +300,7 @@
 		8F8C55FB7AE210942C130A08 /* RefreshDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshDeadline.swift; sourceTree = "<group>"; };
 		9565C857E8DA4981567DEDF7 /* UpdateLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateLogicTests.swift; sourceTree = "<group>"; };
 		95FDFBBD4482132631B30366 /* TaskCompletionLogController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCompletionLogController.swift; sourceTree = "<group>"; };
+		966B1ADCCE31E726F94BD1E0 /* FocusLoopReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusLoopReader.swift; sourceTree = "<group>"; };
 		9A78C1EC9187C29E8EB5C633 /* UpdatePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatePreferences.swift; sourceTree = "<group>"; };
 		9A9B38DEB4334CADF3F5F6F6 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		9C97740D0274E93D479A5EC8 /* PopoverPageControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverPageControllerTests.swift; sourceTree = "<group>"; };
@@ -334,6 +352,7 @@
 		D3D6D74D06E7A1FA2711BE28 /* CodexProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexProvider.swift; sourceTree = "<group>"; };
 		D5179B515CDA644F2304BD2B /* ClashController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClashController.swift; sourceTree = "<group>"; };
 		D56700A985B754FC02292F4D /* CodexModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexModelCatalog.swift; sourceTree = "<group>"; };
+		D6377ACE79490721F6BB5DD6 /* FocusSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSettingsTests.swift; sourceTree = "<group>"; };
 		D849AB5967C563C650F192EE /* RecordingRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingRegion.swift; sourceTree = "<group>"; };
 		D8C0A936185B31D0C8776ED5 /* UpdateInstallScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallScriptTests.swift; sourceTree = "<group>"; };
 		D901E427033AC23A76278F78 /* DeepSeekRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepSeekRenderingTests.swift; sourceTree = "<group>"; };
@@ -357,6 +376,7 @@
 		F6D8CE154204D50F7F604EA7 /* HomeViewRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewRenderingTests.swift; sourceTree = "<group>"; };
 		F6FCB7F49CE2E7A36595D5B3 /* LocalTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTasksView.swift; sourceTree = "<group>"; };
 		F72995BB71D773FCEF828671 /* LocalTaskInteractionStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTaskInteractionStorageTests.swift; sourceTree = "<group>"; };
+		F752D8FB1AB4446DA2A6051E /* FocusLoopPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusLoopPlayer.swift; sourceTree = "<group>"; };
 		F779067F23C0C3971B44D899 /* PulseActionButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseActionButtonStyle.swift; sourceTree = "<group>"; };
 		F863B18DB8E2EB42A55069BF /* VideoToGifModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToGifModels.swift; sourceTree = "<group>"; };
 		FAA059DD49514947DEAEB889 /* LocalTaskControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTaskControllerTests.swift; sourceTree = "<group>"; };
@@ -486,6 +506,18 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		3FEBF942B8100AE96FB88E99 /* FocusAudio */ = {
+			isa = PBXGroup;
+			children = (
+				7C2DCABC1F8D6A78C1646F01 /* FocusAudioController.swift */,
+				0B9E727E5F5D4C2F7A14ACD7 /* FocusAudioStore.swift */,
+				1DA37CE02580D0883315644A /* FocusChime.swift */,
+				F752D8FB1AB4446DA2A6051E /* FocusLoopPlayer.swift */,
+				966B1ADCCE31E726F94BD1E0 /* FocusLoopReader.swift */,
+			);
+			path = FocusAudio;
+			sourceTree = "<group>";
+		};
 		4D231E0A2213C73DD016B2D8 /* ScreenRecording */ = {
 			isa = PBXGroup;
 			children = (
@@ -530,6 +562,7 @@
 			isa = PBXGroup;
 			children = (
 				77626F8BDE1A71DFD2361C80 /* Clips */,
+				3FEBF942B8100AE96FB88E99 /* FocusAudio */,
 				EB05EB971523B38E8F3FCE6A /* Home */,
 				631579BEDCC03AC8329F314C /* Network */,
 				BE1BA2877A572D1A2B8D78D7 /* QuickCopy */,
@@ -580,6 +613,7 @@
 		8A7C294BFB009278CD23B2A9 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				41D0918016964B976867EA16 /* FocusSoundSettings.swift */,
 				BEA20A35F8CF235912BC59A3 /* ProviderCredentialForm.swift */,
 				65EB93E8016995580C7EAC13 /* SettingsPresentation.swift */,
 				D0AE5E25194558D68B33915D /* SettingsView.swift */,
@@ -704,6 +738,10 @@
 				34978B23EACA2BD148421E33 /* DailyRepeatTests.swift */,
 				D901E427033AC23A76278F78 /* DeepSeekRenderingTests.swift */,
 				C7D031446E76DE601D0D7B2F /* DeepSeekUsageTests.swift */,
+				792E4228B4A35651F80153C5 /* FocusAudioControllerTests.swift */,
+				6DABEDC71331A3E3A87AF7DE /* FocusAudioStoreTests.swift */,
+				609FA18B6852C31637C8C7B2 /* FocusLoopTests.swift */,
+				D6377ACE79490721F6BB5DD6 /* FocusSettingsTests.swift */,
 				9F20723DA614DC71D74482F3 /* FocusTimerControllerTests.swift */,
 				F6D8CE154204D50F7F604EA7 /* HomeViewRenderingTests.swift */,
 				402C0DD8A31339CF72B6E6E2 /* LocalTagReorderTests.swift */,
@@ -864,6 +902,10 @@
 				EED8931DC294D2E343BC8ABB /* DailyRepeatTests.swift in Sources */,
 				AAF52EB9E8D5324CA25B00ED /* DeepSeekRenderingTests.swift in Sources */,
 				92526D6A0C60CAA531B5A941 /* DeepSeekUsageTests.swift in Sources */,
+				5F1C5E7637A280AB4C87DDCB /* FocusAudioControllerTests.swift in Sources */,
+				DA727FD1278FDCA65158A2E7 /* FocusAudioStoreTests.swift in Sources */,
+				B2EB2FCA7BB304AD73C96DEB /* FocusLoopTests.swift in Sources */,
+				F61AFB7639E0779E86F61964 /* FocusSettingsTests.swift in Sources */,
 				7E0E2B77D6F861B25FE8CC4C /* FocusTimerControllerTests.swift in Sources */,
 				0C383B38114059B25D399365 /* HomeViewRenderingTests.swift in Sources */,
 				C76F41A89EE4860FCCCEE76D /* LocalTagReorderTests.swift in Sources */,
@@ -922,6 +964,12 @@
 				63E04A2143D91B14A4FA735D /* DeepSeekProvider.swift in Sources */,
 				D0B2C24325FFB34F4EC3C153 /* DeepSeekProviderIcon.swift in Sources */,
 				C5D93053CF6CF9C2F860D56A /* DeepSeekStatusSummary.swift in Sources */,
+				96B8E12EBEC9F60D8206E387 /* FocusAudioController.swift in Sources */,
+				0ED396850FE126A0D67AE1D7 /* FocusAudioStore.swift in Sources */,
+				717A292FA8C4D5CFDC222EF3 /* FocusChime.swift in Sources */,
+				FB4865769D0F78DC7CA41686 /* FocusLoopPlayer.swift in Sources */,
+				C48762CFC6FED251DF827CF8 /* FocusLoopReader.swift in Sources */,
+				35D2BCFC9B910250CC6488DC /* FocusSoundSettings.swift in Sources */,
 				9D307042CBF01C7C0DBDD507 /* FocusTimerController.swift in Sources */,
 				3ADA9E9BB62E2F868A936DC4 /* HomeView.swift in Sources */,
 				884D1158FED36B0697BDED86 /* LocalTagReorder.swift in Sources */,

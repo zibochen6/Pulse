@@ -5,6 +5,34 @@ import XCTest
 
 @MainActor
 final class AppConfigTests: XCTestCase {
+  func testFocusAudioDefaultsClampAndPreserveAnExplicitMute() throws {
+    let (defaults, suiteName) = try makeDefaults()
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let service = FakeLoginItemService()
+    func load() -> AppConfig { AppConfig(defaults: defaults, loginItemService: service) }
+    let config = load()
+    XCTAssertEqual(config.focusVolumePercent, 35)
+    XCTAssertEqual(config.focusChime, .glass)
+
+    config.setFocusVolumePercent(Int.max)
+    XCTAssertEqual(config.focusVolumePercent, 100)
+    config.setFocusVolumePercent(73)
+    XCTAssertEqual(load().focusVolumePercent, 73)
+    config.setFocusChime(.bottle)
+    config.setFocusVolumePercent(Int.min)
+    let muted = load()
+    XCTAssertEqual(muted.focusVolumePercent, 0)
+    XCTAssertEqual(muted.focusChime, .bottle)
+    XCTAssertEqual(defaults.string(forKey: "focusChime"), "Bottle")
+
+    defaults.set(279, forKey: "focusVolumePercent")
+    XCTAssertEqual(load().focusVolumePercent, 100)
+    defaults.set("invalid", forKey: "focusVolumePercent")
+    defaults.set("missing", forKey: "focusChime")
+    XCTAssertEqual(load().focusVolumePercent, 35)
+    XCTAssertEqual(load().focusChime, .glass)
+  }
+
   func testResourceAlertsRequireIndependentOptIn() async throws {
     let (defaults, suiteName) = try makeDefaults()
     defer { defaults.removePersistentDomain(forName: suiteName) }
