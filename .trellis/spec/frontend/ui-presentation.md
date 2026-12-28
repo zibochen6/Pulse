@@ -40,6 +40,12 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
   Completion plays one chime, cancellation is silent, and the status item
   continues to show Codex usage. Explicit quit/restart ends the in-memory
   session. A staged automatic update waits for the session to finish or cancel.
+- General → Focus sounds shares the app-owned `FocusAudioController` and
+  `AppConfig`. The picker and volume slider follow the saved choice. Changing
+  volume affects the background only. Offer restore only for a custom choice
+  with a local default. Closing Settings ends a preview and leaves the timer
+  alone. Preserve file names verbatim and localize labels and errors. See
+  [Focus Audio](../backend/focus-audio.md) for playback and import boundaries.
 - Preserve native text responder-chain Undo/Redo, Cut/Copy/Paste/Select All.
   App commands add Settings, Close and Quit without hijacking text Undo.
 - A pointer-opened popover starts with no focused action highlight. Custom

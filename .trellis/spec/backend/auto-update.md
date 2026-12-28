@@ -77,6 +77,9 @@ log: `~/Library/Logs/Pulse/update.log`.
   relaunch the app. Explicit restart/quit preflight runs before installer launch;
   cancellation must leave installer invocation count zero. See frontend
   [UI presentation](../frontend/ui-presentation.md) for shared draft protection.
+- [Focus audio](./focus-audio.md) imports count as pending writes. Automatic
+  installation also waits for the end of a fade or completion sound. Recheck
+  when the controller becomes idle. Leave the local audio directory intact.
 - A non-idle recording surface blocks automatic installation. On dismissal
   re-arm the idle check. Explicit restart and quit share the recording
   preflight. Request a stop before waiting, and leave the app running if

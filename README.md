@@ -2,7 +2,7 @@
 
 Pulse is an early-stage, local-first macOS menu bar assistant for people who use AI services every day. The intended product brings AI usage status and daily to-dos into one quick daily entry point.
 
-**Pulse 0.1.49** adds [screen recording](#record-your-screen) with system sound. Choose a display, a window or a region and save the video directly to your preferred folder. Pulse never opens the microphone.
+**Pulse 0.1.50** adds [focus sounds](#focus-sounds). Choose a local audio file, adjust its volume and preview five sounds for the end of a 30-minute session.
 
 The usage indicator in the menu bar shows Codex. Select a provider to inspect its own usage, or connect an optional service from its status card. Tasks support independent tag lists, quick entry, daily repeat and deletion undo. Tasks stay on your Mac and API keys are stored in macOS Keychain. See [UI and interaction](docs/ui-layout-refactor.md) and [motion](docs/popover-motion.md) for the current behavior.
 
@@ -10,12 +10,12 @@ The usage indicator in the menu bar shows Codex. Select a provider to inspect it
 
 ## Download and install
 
-Download [Pulse 0.1.49](https://github.com/zibochen6/Pulse/releases/tag/v0.1.49)
+Download [Pulse 0.1.50](https://github.com/zibochen6/Pulse/releases/tag/v0.1.50)
 for macOS 13 or newer (Apple Silicon and Intel). Open the DMG and drag Pulse
 to Applications. Quit the previous Pulse instance before replacing it, then
 launch `/Applications/Pulse.app`; its settings and task storage are retained.
-The release publishes `Pulse-0.1.49.dmg` with a SHA-256 checksum for manual
-installs, plus `Pulse-0.1.49.zip` and its checksum for the in-app updater; the
+The release publishes `Pulse-0.1.50.dmg` with a SHA-256 checksum for manual
+installs, plus `Pulse-0.1.50.zip` and its checksum for the in-app updater. The
 DMG and ZIP contain the same signed app.
 
 This preview is signed with an Apple Development certificate, **not Developer ID
@@ -23,8 +23,16 @@ signed or notarized**. macOS may block first launch. If you trust the downloaded
 build, use the available **Open Anyway** option in System Settings → Privacy &
 Security after attempting to launch; follow [Apple's guidance](https://support.apple.com/102445)
 and do not disable Gatekeeper. Source builds
-remain available below. See [0.1.49 release notes](docs/releases/0.1.49.md) for
+remain available below. See [0.1.50 release notes](docs/releases/0.1.50.md) for
 changes and current limits.
+
+## Focus sounds
+
+Open **Settings → General → Focus sounds** to choose a local MP3, M4A, WAV or AIFF file. Pulse keeps a copy on this Mac for offline use. You can move the original after import. No personal audio is bundled in the download. If this Mac already has a default rain loop, you can restore it after trying another sound.
+
+Click the timer on Home to start. The background fades in, loops while the panel is closed and fades out when you stop. Drag **Background volume** at any time. It starts at 35% and remembers your choice. Zero mutes the background while leaving the completion sound available.
+
+Choose **Glass**, **Tink**, **Ping**, **Bottle** or **Pop** and click **Preview** to hear it. Only a completed session plays the chime automatically. Click the timer again to end early without a chime. A session that expires during sleep chimes once on wake.
 
 ## Resource Monitor
 
@@ -238,7 +246,11 @@ See [UI layout and interaction](docs/ui-layout-refactor.md), [Codex integration]
 
 ## 中文简介
 
-**0.1.49 新增录屏。** 点击首页剪刀左侧的红色圆圈，选择「整屏」「窗口」或「框选区域」，确认声音和保存目录后点「开始录制」。框选时可拖动或调整边缘，选好后点「完成」。首次使用时，按 macOS 提示允许录制所选内容。
+**0.1.50 新增专注声音。** 在「设置 → 通用 → 专注声音」选择本地音频，点击首页计时按钮即可开始 30 分钟专注。收起面板后背景声仍会循环。背景音量默认 35%，随时可调，调到零仍能听到结束提醒。可试听五种结束音效，只有自然到点才会自动响一次。提前停止时背景声平滑淡出。
+
+Pulse 会保留一份本机副本，导入后可以移动原文件。在已配置默认雨声的 Mac 上，换过文件后可以点击「恢复默认雨声」。公开安装包不含个人音频。
+
+**录屏。** 点击首页剪刀左侧的红色圆圈，选择「整屏」「窗口」或「框选区域」，确认声音和保存目录后点「开始录制」。框选时可拖动或调整边缘，选好后点「完成」。首次使用时，按 macOS 提示允许录制所选内容。
 
 录制时点菜单栏的扬声器可随时静音或恢复，点红色停止键结束。快捷键可用时也能按 ⌃⌥⌘R 停止。视频自动保存为 MP4，默认位置是 `~/Movies/Pulse/`，更换文件夹后会记住。保存完成后可点「在访达中显示」。
 
