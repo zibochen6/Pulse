@@ -51,8 +51,10 @@
 "Codex did not respond in time. Try refreshing." = "Codex 响应超时，请刷新重试。";
 "Codex rejected the usage request. Check that you are signed in." = "Codex 拒绝了用量请求，请确认已登录。";
 "Codex returned usage data Pulse could not read." = "Pulse 无法读取 Codex 返回的用量数据。";
-"Codex usage is loading" = "正在加载 Codex 用量";
-"Codex usage · updated %@" = "Codex 用量 · 更新于 %@";
+"%@ tracking is turned off" = "已关闭 %@ 跟踪";
+"%@ usage is loading" = "正在加载 %@ 用量";
+"%@ usage · updated %@" = "%@ 用量 · 更新于 %@";
+"Choose which subscription and icon stay visible in the menu bar." = "选择常驻在菜单栏中的订阅和图标。";
 "Collapse input" = "收起输入";
 "Collapse input (Esc)" = "收起输入（Esc）";
 "Completed" = "已完成";
@@ -96,7 +98,7 @@
 "Disconnect" = "断开连接";
 "Dismiss" = "忽略";
 "Done" = "完成";
-"Display the name beside your Codex usage." = "在 Codex 用量旁显示应用名称。";
+"Display the name beside your menu bar usage." = "在菜单栏用量旁显示应用名称。";
 "Downloading Pulse %@…" = "正在下载 Pulse %@…";
 "Drag to reorder" = "拖拽调整顺序";
 "Edit" = "编辑";
@@ -185,7 +187,9 @@
 "Pulse could not verify the saved tasks. Refresh to check the actual file." = "Pulse 无法验证已保存的任务，请刷新以检查实际文件。";
 "Pulse could not write the update installer script." = "Pulse 无法写入更新安装脚本。";
 "Pulse received an unexpected answer while checking for updates." = "检查更新时，Pulse 收到了异常响应。";
-"Pulse · Loading Codex usage" = "Pulse · 正在加载 Codex 用量";
+"Gemini quota tracking is turned off." = "已关闭 Gemini 额度跟踪。";
+"Menu bar usage" = "菜单栏常驻用量";
+"Turn on tracking" = "开启跟踪";
 "Quit Pulse" = "退出 Pulse";
 "Quit with unsaved changes?" = "有未保存的内容，仍要退出？";
 "Redo" = "重做";

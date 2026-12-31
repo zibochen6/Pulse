@@ -163,9 +163,9 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
   private let popoverFocus = PulsePopoverFocus()
   private var popoverInputMonitor: Any?
   private var credentialRefresh: Task<Void, Never>?
-  private var preferencesSubscription: AnyCancellable?
+  private var statusBarSubscriptions = Set<AnyCancellable>()
+  private var displayedMenuBarProvider: MenuBarProvider?
   private var usageTrackingSubscriptions: [AnyCancellable] = []
-  private var usageSubscription: AnyCancellable?
   private var displayAccessibilitySubscription: AnyCancellable?
   private lazy var hoverController = PopoverHoverController(
     pointerPresence: { [weak self] in
@@ -258,16 +258,7 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.updateDisplayAccessibility() }
 
-    preferencesSubscription = config.$showMenuBarLabel
-      .sink { [weak self] showName in
-        guard let self else { return }
-        self.updateStatusButton(showName: showName, usageState: self.usage.state)
-      }
-    usageSubscription = usage.$state
-      .sink { [weak self] state in
-        guard let self else { return }
-        self.updateStatusButton(showName: self.config.showMenuBarLabel, usageState: state)
-      }
+    observeStatusBar()
     // The unit test host launches this app; its synthetic tests must not query a real account.
     if Self.shouldStartLiveUsage(environment: ProcessInfo.processInfo.environment) {
       usage.start()
@@ -321,28 +312,32 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
 
   private func configureStatusItem() {
     guard let button = statusItem.button else { return }
-    button.image = loadMenuBarIcon()
     button.imagePosition = .imageLeading
-    button.toolTip = PulseLocalization.string("Pulse · Loading Codex usage")
     button.target = self
     button.action = #selector(togglePopover)
     installTrackingArea(on: button, owner: statusTrackingOwner)
-    updateStatusButton(showName: config.showMenuBarLabel, usageState: usage.state)
+    updateStatusButton(
+      provider: config.menuBarProvider,
+      showName: config.showMenuBarLabel,
+      antigravityEnabled: config.antigravityEnabled,
+      codexState: usage.state,
+      antigravityState: antigravityUsage.state)
   }
 
-  private func loadMenuBarIcon() -> NSImage? {
-    // The bundled artwork comes from codex-usage-status; see THIRD_PARTY_NOTICES.md.
-    let image: NSImage?
-    if let url = Bundle.main.url(forResource: "CodexMenuIcon", withExtension: "png"),
-      let bundledImage = NSImage(contentsOf: url)
-    {
-      image = bundledImage
-    } else {
-      image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "Pulse")
-    }
-    image?.size = NSSize(width: 18, height: 18)
-    image?.isTemplate = true
-    return image
+  private func observeStatusBar() {
+    let configValues = Publishers.CombineLatest3(
+      config.$menuBarProvider, config.$showMenuBarLabel, config.$antigravityEnabled)
+    let usageValues = Publishers.CombineLatest(usage.$state, antigravityUsage.$state)
+    Publishers.CombineLatest(configValues, usageValues)
+      .sink { [weak self] configState, usageState in
+        self?.updateStatusButton(
+          provider: configState.0,
+          showName: configState.1,
+          antigravityEnabled: configState.2,
+          codexState: usageState.0,
+          antigravityState: usageState.1)
+      }
+      .store(in: &statusBarSubscriptions)
   }
 
   private func configurePopover() {
@@ -635,27 +630,34 @@ final class PulseAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate
     return rect.contains(pointer)
   }
 
-  private func updateStatusButton(showName: Bool, usageState: UsageRefreshState) {
+  private func updateStatusButton(
+    provider: MenuBarProvider,
+    showName: Bool,
+    antigravityEnabled: Bool,
+    codexState: UsageRefreshState,
+    antigravityState: UsageRefreshState
+  ) {
     guard let button = statusItem.button else { return }
-    let name = showName || button.image == nil ? "Pulse " : ""
-    let title = " \(name)\(UsageMenuFormatter.title(for: usageState))"
-    if button.attributedTitle.string != title {
+    if displayedMenuBarProvider != provider || button.image == nil {
+      button.image = MenuBarIconLoader.image(for: provider)
+      displayedMenuBarProvider = provider
+    }
+    let state = provider == .antigravity ? antigravityState : codexState
+    let isEnabled = provider == .antigravity ? antigravityEnabled : true
+    let presentation = MenuBarStatusFormatter.resolve(
+      provider: provider,
+      showName: showName,
+      state: state,
+      isEnabled: isEnabled,
+      hasImage: button.image != nil)
+    if button.attributedTitle.string != presentation.title {
       button.attributedTitle = NSAttributedString(
-        string: title,
+        string: presentation.title,
         attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
       )
     }
-    switch usageState {
-    case .loading:
-      button.toolTip = PulseLocalization.string("Codex usage is loading")
-    case .success(let snapshot):
-      button.toolTip =
-        PulseLocalization.format(
-          "Codex usage · updated %@",
-          DateFormatter.localizedString(
-            from: snapshot.fetchedAt, dateStyle: .none, timeStyle: .short))
-    case .unavailable(let message), .failure(let message):
-      button.toolTip = message
+    if button.toolTip != presentation.toolTip {
+      button.toolTip = presentation.toolTip
     }
   }
 

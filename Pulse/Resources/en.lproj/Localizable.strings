@@ -51,8 +51,10 @@
 "Codex did not respond in time. Try refreshing." = "Codex did not respond in time. Try refreshing.";
 "Codex rejected the usage request. Check that you are signed in." = "Codex rejected the usage request. Check that you are signed in.";
 "Codex returned usage data Pulse could not read." = "Codex returned usage data Pulse could not read.";
-"Codex usage is loading" = "Codex usage is loading";
-"Codex usage · updated %@" = "Codex usage · updated %@";
+"%@ tracking is turned off" = "%@ tracking is turned off";
+"%@ usage is loading" = "%@ usage is loading";
+"%@ usage · updated %@" = "%@ usage · updated %@";
+"Choose which subscription and icon stay visible in the menu bar." = "Choose which subscription and icon stay visible in the menu bar.";
 "Collapse input" = "Collapse input";
 "Collapse input (Esc)" = "Collapse input (Esc)";
 "Completed" = "Completed";
@@ -96,7 +98,7 @@
 "Disconnect" = "Disconnect";
 "Dismiss" = "Dismiss";
 "Done" = "Done";
-"Display the name beside your Codex usage." = "Display the name beside your Codex usage.";
+"Display the name beside your menu bar usage." = "Display the name beside your menu bar usage.";
 "Downloading Pulse %@…" = "Downloading Pulse %@…";
 "Drag to reorder" = "Drag to reorder";
 "Edit" = "Edit";
@@ -185,7 +187,9 @@
 "Pulse could not verify the saved tasks. Refresh to check the actual file." = "Pulse could not verify the saved tasks. Refresh to check the actual file.";
 "Pulse could not write the update installer script." = "Pulse could not write the update installer script.";
 "Pulse received an unexpected answer while checking for updates." = "Pulse received an unexpected answer while checking for updates.";
-"Pulse · Loading Codex usage" = "Pulse · Loading Codex usage";
+"Gemini quota tracking is turned off." = "Gemini quota tracking is turned off.";
+"Menu bar usage" = "Menu bar usage";
+"Turn on tracking" = "Turn on tracking";
 "Quit Pulse" = "Quit Pulse";
 "Quit with unsaved changes?" = "Quit with unsaved changes?";
 "Redo" = "Redo";

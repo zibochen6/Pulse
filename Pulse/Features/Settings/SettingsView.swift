@@ -230,8 +230,11 @@ struct SettingsView: View {
             Text(error).font(.system(size: 12)).foregroundStyle(PulseDesignTokens.destructive)
           }
           Divider()
+          menuBarProviderRow
+          Divider()
           preferenceRow(
-            "Show Pulse name in menu bar", detail: "Display the name beside your Codex usage.",
+            "Show Pulse name in menu bar",
+            detail: "Display the name beside your menu bar usage.",
             binding: Binding(
               get: { config.showMenuBarLabel }, set: { config.setShowMenuBarLabel($0) }))
           Divider()
@@ -501,6 +504,45 @@ struct SettingsView: View {
         if let url = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
           Button("Open third-party notices") { NSWorkspace.shared.open(url) }
             .buttonStyle(.borderless).font(.system(size: 12))
+        }
+      }
+    }
+  }
+
+  private var menuBarProviderRow: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Menu bar usage").font(.system(size: 14, weight: .medium))
+          Text("Choose which subscription and icon stay visible in the menu bar.")
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+        Picker(
+          "Menu bar usage",
+          selection: Binding(
+            get: { config.menuBarProvider }, set: { config.setMenuBarProvider($0) })
+        ) {
+          ForEach(MenuBarProvider.allCases) { provider in
+            Text(provider.displayName).tag(provider)
+          }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(width: 170)
+        .accessibilityIdentifier("menuBarProviderPicker")
+      }
+      if config.menuBarProvider == .antigravity && !config.antigravityEnabled {
+        HStack(spacing: 10) {
+          Text("Gemini quota tracking is turned off.")
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+          Spacer(minLength: 0)
+          Button("Turn on tracking") {
+            config.setAntigravityEnabled(true)
+          }
+          .buttonStyle(PulseActionButtonStyle())
+          .accessibilityIdentifier("enableAntigravityFromMenuBarSetting")
         }
       }
     }

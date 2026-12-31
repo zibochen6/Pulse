@@ -113,18 +113,25 @@ final class AppConfigTests: XCTestCase {
     let initial = AppConfig(defaults: defaults, loginItemService: service)
     XCTAssertFalse(initial.launchAtLoginRequested)
     XCTAssertFalse(initial.showMenuBarLabel)
+    XCTAssertEqual(initial.menuBarProvider, .codex)
     XCTAssertFalse(initial.antigravityEnabled)
 
     initial.setShowMenuBarLabel(true)
+    initial.setMenuBarProvider(.antigravity)
     initial.setLaunchAtLogin(true)
     initial.setAntigravityEnabled(true)
 
     let restored = AppConfig(defaults: defaults, loginItemService: service)
     XCTAssertTrue(restored.showMenuBarLabel)
+    XCTAssertEqual(restored.menuBarProvider, .antigravity)
     XCTAssertTrue(restored.launchAtLoginRequested)
     XCTAssertTrue(restored.antigravityEnabled)
     XCTAssertEqual(service.requests, [true])
     XCTAssertEqual(restored.loginItemStatus, .enabled)
+
+    defaults.set("invalid", forKey: "menuBarProvider")
+    XCTAssertEqual(
+      AppConfig(defaults: defaults, loginItemService: service).menuBarProvider, .codex)
   }
 
   func testApprovalStatusIsDistinctFromRequestedPreference() throws {

@@ -13,6 +13,7 @@ final class AppConfig: ObservableObject {
     static let resourceAlerts = "resourceAlerts"
     static let backgroundNetworkChecks = "backgroundNetworkChecks"
     static let showMenuBarLabel = "showMenuBarLabel"
+    static let menuBarProvider = "menuBarProvider"
     static let vipBalanceEnabled = "vipBalanceEnabled"
     static let deepSeekBalanceEnabled = "deepSeekBalanceEnabled"
     static let antigravityEnabled = "antigravityEnabled"
@@ -27,6 +28,7 @@ final class AppConfig: ObservableObject {
   @Published private(set) var requestingResourceAlerts = false
   @Published private(set) var backgroundNetworkChecks: Bool
   @Published private(set) var showMenuBarLabel: Bool
+  @Published private(set) var menuBarProvider: MenuBarProvider
   @Published private(set) var vipBalanceEnabled: Bool
   @Published private(set) var deepSeekBalanceEnabled: Bool
   @Published private(set) var antigravityEnabled: Bool
@@ -50,6 +52,9 @@ final class AppConfig: ObservableObject {
     resourceAlerts = defaults.bool(forKey: Key.resourceAlerts)
     backgroundNetworkChecks = defaults.bool(forKey: Key.backgroundNetworkChecks)
     showMenuBarLabel = defaults.bool(forKey: Key.showMenuBarLabel)
+    menuBarProvider =
+      defaults.string(forKey: Key.menuBarProvider).flatMap(MenuBarProvider.init(rawValue:))
+      ?? .codex
     vipBalanceEnabled = defaults.object(forKey: Key.vipBalanceEnabled) as? Bool ?? true
     deepSeekBalanceEnabled = defaults.object(forKey: Key.deepSeekBalanceEnabled) as? Bool ?? true
     antigravityEnabled = defaults.bool(forKey: Key.antigravityEnabled)
@@ -129,6 +134,12 @@ final class AppConfig: ObservableObject {
   func setShowMenuBarLabel(_ enabled: Bool) {
     showMenuBarLabel = enabled
     defaults.set(enabled, forKey: Key.showMenuBarLabel)
+  }
+
+  func setMenuBarProvider(_ provider: MenuBarProvider) {
+    guard menuBarProvider != provider else { return }
+    menuBarProvider = provider
+    defaults.set(provider.rawValue, forKey: Key.menuBarProvider)
   }
 
   func setVIPBalanceEnabled(_ enabled: Bool) {

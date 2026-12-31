@@ -38,7 +38,8 @@ aggregates editor/menu/drag sources and issues identity-checked leases.
 - The Home focus control observes an app-owned 30-minute session. It continues
   across popover closes and counts sleep toward its continuous-clock deadline.
   Completion plays one chime, cancellation is silent, and the status item
-  continues to show Codex usage. Explicit quit/restart ends the in-memory
+  continues to show the selected menu bar subscription (`menuBarProvider`,
+  default Codex, switchable to Antigravity with matching template icon). Explicit quit/restart ends the in-memory
   session. A staged automatic update waits for the session to finish or cancel.
 - General → Focus sounds shares the app-owned `FocusAudioController` and
   `AppConfig`. The picker and volume slider follow the saved choice. Changing
